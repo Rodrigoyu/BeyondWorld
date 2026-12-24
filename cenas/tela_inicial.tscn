@@ -1,0 +1,218 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/rpg/tela_inicial.gd" id="tela"]
+[ext_resource type="Script" path="res://scripts/rpg/titulo_pixel.gd" id="titulo"]
+[ext_resource type="Theme" path="res://assets/interface/tema_retro.tres" id="tema"]
+[ext_resource type="FontFile" path="res://assets/fontes/pixel.fnt" id="fonte"]
+
+[node name="TelaInicial" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme = ExtResource("tema")
+texture_filter = 1
+script = ExtResource("tela")
+
+[node name="Sombra" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.02, 0.03, 0.08, 0.38)
+
+[node name="Centro" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Coluna" type="VBoxContainer" parent="Centro"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Titulo" type="Control" parent="Centro/Coluna"]
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("titulo")
+fonte = ExtResource("fonte")
+tamanho = 72
+
+[node name="Perfil" type="PanelContainer" parent="Centro/Coluna"]
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="Linha" type="HBoxContainer" parent="Centro/Coluna/Perfil"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="RotuloNome" type="Label" parent="Centro/Coluna/Perfil/Linha"]
+layout_mode = 2
+text = "Seu nome:"
+
+[node name="Nome" type="LineEdit" parent="Centro/Coluna/Perfil/Linha"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(260, 0)
+layout_mode = 2
+max_length = 16
+
+[node name="Nivel" type="Label" parent="Centro/Coluna/Perfil/Linha"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.843, 0.416, 1)
+text = "Nível 1"
+
+[node name="Personagens" type="PanelContainer" parent="Centro/Coluna"]
+layout_mode = 2
+
+[node name="Coluna" type="VBoxContainer" parent="Centro/Coluna/Personagens"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Grade" type="HBoxContainer" parent="Centro/Coluna/Personagens/Coluna"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="Dica" type="Label" parent="Centro/Coluna/Personagens/Coluna"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.74, 0.88, 1)
+text = "O visual não muda a força: qualquer personagem usa qualquer arma."
+horizontal_alignment = 1
+
+[node name="Acoes" type="VBoxContainer" parent="Centro/Coluna"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/separation = 10
+
+[node name="JogarSozinho" type="Button" parent="Centro/Coluna/Acoes"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Jogar sozinho"
+
+[node name="Hospedar" type="Button" parent="Centro/Coluna/Acoes"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Abrir meu mundo para amigos"
+
+[node name="Amigo" type="HBoxContainer" parent="Centro/Coluna/Acoes"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Ip" type="LineEdit" parent="Centro/Coluna/Acoes/Amigo"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(230, 0)
+layout_mode = 2
+placeholder_text = "IP do amigo"
+max_length = 64
+
+[node name="Entrar" type="Button" parent="Centro/Coluna/Acoes/Amigo"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Entrar no mundo do amigo"
+
+[node name="DicaRede" type="Label" parent="Centro/Coluna"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.83, 0.94, 1)
+text = "PC e celular jogam juntos. No mesmo Wi-Fi: IP 192.168...   Pela internet: todos na mesma VPN (Tailscale) ou porta 7777 UDP liberada."
+horizontal_alignment = 1
+
+[node name="Aviso" type="Label" parent="Centro/Coluna"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+
+[node name="Rodape" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -16.0
+offset_top = -14.0
+offset_right = -16.0
+offset_bottom = -14.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_constants/separation = 8
+
+[node name="Opcoes" type="Button" parent="Rodape"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Discreto"
+text = "Opções"
+
+[node name="Creditos" type="Button" parent="Rodape"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Discreto"
+text = "Créditos"
+
+[node name="Sair" type="Button" parent="Rodape"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Discreto"
+text = "Sair"
+
+[node name="Janela" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+z_index = 10
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Fundo" type="ColorRect" parent="Janela"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.01, 0.02, 0.05, 0.75)
+
+[node name="Centro" type="CenterContainer" parent="Janela"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Placa" type="PanelContainer" parent="Janela/Centro"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+
+[node name="Coluna" type="VBoxContainer" parent="Janela/Centro/Placa"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="JanelaTitulo" type="Label" parent="Janela/Centro/Placa/Coluna"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.878, 0.541, 1)
+theme_override_font_sizes/font_size = 36
+horizontal_alignment = 1
+
+[node name="JanelaTexto" type="Label" parent="Janela/Centro/Placa/Coluna"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Som" type="Button" parent="Janela/Centro/Placa/Coluna"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="TelaCheia" type="Button" parent="Janela/Centro/Placa/Coluna"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Toque" type="Button" parent="Janela/Centro/Placa/Coluna"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Fechar" type="Button" parent="Janela/Centro/Placa/Coluna"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Voltar"

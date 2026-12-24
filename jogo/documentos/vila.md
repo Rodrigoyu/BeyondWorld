@@ -1,0 +1,1 @@
+A vila de arkaroti uma vila aonde os jogadores viveram nela existe bares lojas e uma grande praça que conecta tudo e em frente dela a torre. a cidade dera uma loja de pergaminhos, equipamentos, um bar com bancos e mesas uma grande praça aonde os jogadores pode se reunirem e a entrada para a torre aonde iram para o primeiro anda 

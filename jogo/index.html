@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>A Torre dos Labirintos</title>
+  <meta name="description" content="RPG de ação roguelike: escolha um mago, explore os labirintos da torre e derrote os chefes.">
+  <link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600&family=Alegreya:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="overlay"></div>
+
+  <!-- A ordem importa: base, dados, regras, desenho, telas e por fim a inicialização -->
+  <script src="js/nucleo/config.js"></script>
+  <script src="js/nucleo/estado.js"></script>
+  <script src="js/nucleo/salvamento.js"></script>
+  <script src="js/nucleo/audio.js"></script>
+
+  <script src="js/dados/classes.js"></script>
+  <script src="js/dados/elementos.js"></script>
+  <script src="js/dados/inimigos.js"></script>
+  <script src="js/dados/itens.js"></script>
+  <script src="js/dados/bencaos.js"></script>
+  <script src="js/dados/historia.js"></script>
+
+  <script src="js/mundo/colisao.js"></script>
+  <script src="js/mundo/salas.js"></script>
+  <script src="js/mundo/vila.js"></script>
+  <script src="js/mundo/torre.js"></script>
+  <script src="js/mundo/labirinto.js"></script>
+
+  <script src="js/combate/dano.js"></script>
+  <script src="js/combate/jogador.js"></script>
+  <script src="js/combate/habilidades.js"></script>
+  <script src="js/combate/aliados.js"></script>
+  <script src="js/combate/monstros.js"></script>
+  <script src="js/combate/projeteis.js"></script>
+
+  <script src="js/visual/sprites.js"></script>
+  <script src="js/visual/efeitos.js"></script>
+  <script src="js/visual/natureza.js"></script>
+  <script src="js/visual/cenario.js"></script>
+  <script src="js/visual/personagens.js"></script>
+  <script src="js/visual/hud.js"></script>
+  <script src="js/visual/render.js"></script>
+
+  <script src="js/telas/interface.js"></script>
+  <script src="js/telas/menus.js"></script>
+  <script src="js/telas/lojas.js"></script>
+
+  <script src="js/nucleo/entrada.js"></script>
+  <script src="js/nucleo/principal.js"></script>
+</body>
+</html>

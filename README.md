@@ -6,9 +6,9 @@ RPG de ação em pixel art feito no **Godot 4.8** para jogar sozinho ou em grupo
 
 ## 📱 Download (Android)
 
-> **[⬇️ Baixar BeyondWorld.apk (Android)](https://github.com/SEU-USUARIO/SEU-REPOSITORIO/releases/latest/download/BeyondWorld.apk)**
+> **[⬇️ Baixar BeyondWorld.apk (Android)](https://github.com/Rodrigoyu/BeyondWorld/raw/main/BeyondWorld.apk)**
 >
-> *Ou acesse a aba **[Releases](https://github.com/SEU-USUARIO/SEU-REPOSITORIO/releases)** para ver todas as versões.*
+> *Também disponível na aba **[Releases](https://github.com/Rodrigoyu/BeyondWorld/releases)** (para versões futuras).*
 
 - **Arquivo:** `BeyondWorld.apk` (~61,8 MB)
 - **Requisitos:** Android `arm64-v8a` (maioria dos celulares atuais) — orientação paisagem (horizontal)

@@ -72,7 +72,9 @@ Para deixar os monstros mais fáceis ou mais difíceis, mude os números do come
 
 `godot --headless --path . res://cenas/jogo.tscn -- --teste=combate --perfil=teste`
 
-Partes: combate, corrente, defesa, kaelen, mordekaiser, caminho, mundo, telas, teclas, novato, arrastes, calmos, inicial, dedos, dedos_ui, seis (atributos, som e ícones). `ouvir` grava as músicas geradas em .wav na pasta de dados. Estas precisam rodar ao mesmo tempo, cada uma com o seu `--perfil`: `host` e `amigo`; `trocar_a` e `trocar_b`; `time1`, `time2`, `time3` e `time4`.
+Partes: combate, corrente, defesa, kaelen, mordekaiser, caminho, mundo, telas, teclas, novato, arrastes, calmos, inicial, dedos, dedos_ui, seis (atributos, som e ícones). `ouvir` grava as músicas geradas em .wav na pasta de dados. Estas precisam rodar ao mesmo tempo, cada uma com o seu `--perfil`: `host` e `amigo`; `trocar_a` e `trocar_b`; `time1`, `time2`, `time3` e `time4`; `chefe_a` e `chefe_b` (chefes em dupla).
+
+Lutas inteiras contra os chefes, com um robô jogando: `luta_guardiao`, `luta_kaelen`, `luta_mordekaiser` e `luta_eco`. `escapar` confere se dá para sair dos golpes de área grande. Use `--fixed-fps 60` antes de `--path` para acelerar e `--semente=N` no fim para sortear outra luta.
 
 ## Duelos, trocas e atributos
 

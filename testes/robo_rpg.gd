@@ -2090,3 +2090,358 @@ func _fotos_seis(x: String) -> void:
 	c.duelos.duelo_acabou(9, 0, 83.0, {1: 1840.0, 50: 1204.0, 51: 990.0, 52: 655.0}, {1: 4.0, 51: 2.0}, "")
 	await esperar(0.5)
 	await foto(x + "_resumo")
+
+
+# ------------------------------------------------------------ lutas inteiras contra os chefes
+# Um robô anda, desvia, apara, usa habilidades e poções como uma pessoa. Rode com --fixed-fps 60 para acelerar
+# e com --semente=N para sortear outra luta.
+
+func luta_guardiao() -> void: await _chefe("guardiao")
+func luta_kaelen() -> void: await _chefe("kaelen")
+func luta_mordekaiser() -> void: await _chefe("mordekaiser")
+func dedos_guardiao() -> void: await _chefe("guardiao")
+func dedos_kaelen() -> void: await _chefe("kaelen")
+func dedos_mordekaiser() -> void: await _chefe("mordekaiser")
+
+
+func _pronto_para(tipo: String) -> void:
+	var n := 10 if tipo == "guardiao" else 30
+	forte(n)
+	for k in RpgFicha.d.maestria:
+		RpgFicha.d.maestria[k].nivel = 10 if n == 10 else 25
+	for k in RpgFicha.d.atr:
+		RpgFicha.d.atr[k] = 10
+	RpgFicha.d.atr.FOR = 30 if n == 10 else 70
+	RpgFicha.d.atr.VIT = 35 if n == 10 else 65
+	RpgFicha.d.atr.DES = 10 if n == 10 else 40
+	var tipos := ["espada", "adagas", "arco"]
+	for i in 3:
+		var a := RpgRegras.nova_arma(tipos[i], "osso" if n == 10 else "ferro", "nenhum", "couro") if RpgRegras.MATERIAIS.has("nenhum") else RpgRegras.nova_arma(tipos[i], "osso" if n == 10 else "ferro", RpgFicha.d.itens[0].nucleo, "couro")
+		RpgFicha.d.itens.append(a)
+		RpgFicha.d.loadout[i] = a.uid
+	for k in RpgFicha.d.pocoes:
+		RpgFicha.d.pocoes[k] = 12
+
+
+func _chefe_vivo(tipo: String) -> RpgInimigo:
+	for e: RpgInimigo in c.inimigos.values():
+		if e.tipo == tipo and not e.morto:
+			return e
+	return null
+
+
+## Leva o jogador até o chefe do jeito normal do jogo.
+func _chegar(tipo: String) -> RpgInimigo:
+	eu.encher()
+	match tipo:
+		"guardiao": eu.position = RpgChao.GUARDIAO + Vector2(-620, 0)
+		"mordekaiser": eu.position = RpgChao.TRONO + Vector2(-480, 0)
+		"kaelen":
+			c.hora = 5.0
+			eu.position = RpgChao.ALTAR + Vector2(0, 70)
+			await esperar(0.1)
+			ok(c.perto.get("k", "") == "altar", "o altar chama de madrugada", c.perto)
+			c.interagir()
+			await esperar(0.1)
+	return _chefe_vivo(tipo)
+
+
+## Um quadro do robô. habil = chance de reagir direito a cada golpe.
+func _jogar(b: RpgInimigo, habil: float, lembra: Dictionary) -> void:
+	var v := b.position - eu.position
+	c.mira_fixa = v if v.length() > 4.0 else Vector2.DOWN
+	c.andar_fixo = Vector2.ZERO
+	if eu.hp < eu.hp_max * 0.45:
+		eu.apertou("pocao1")
+	if eu.est < 25.0:
+		eu.apertou("pocao3")
+	var foge := Vector2.ZERO
+	for g in c.golpes:
+		var falta: float = g.aviso - g.t
+		var pega: bool = RpgGolpe.dentro(eu.position, eu.raio, g) or g.forma == "proj"
+		if not pega or falta > 0.6:
+			continue
+		if not lembra.has(g.n):
+			lembra[g.n] = randf() < habil
+		if not lembra[g.n]:
+			continue
+		if g.get("parry", true) and g.forma != "proj":
+			if falta < 0.09:
+				eu.apertou("parry")
+			elif falta < 0.35:
+				return # segura os ataques para poder aparar
+		else:
+			foge = (eu.position - g.p).normalized() if g.forma == "circulo" else g.d.orthogonal()
+			if foge == Vector2.ZERO:
+				foge = Vector2.LEFT
+			if falta < 0.12:
+				c.andar_fixo = foge
+				eu.apertou("esquiva")
+	for t in c.tiros:
+		if t.has("inimigo") and t.p.distance_to(eu.position) < 70.0 and randf() < habil * 0.2:
+			eu.apertou("parry")
+	if foge != Vector2.ZERO:
+		c.andar_fixo = foge
+		return
+	if v.length() > b.raio + 52.0:
+		c.andar_fixo = v
+	elif b.espelho <= 0.0:
+		for s in ["skill3", "skill2", "skill1"]:
+			eu.apertou(s)
+		eu.apertou("atacar")
+
+
+## Luta até alguém cair. Devolve o que aconteceu e confere o que nunca pode dar errado.
+func _lutar(b: RpgInimigo, habil: float, limite := 420.0) -> Dictionary:
+	var r := {"fim": "tempo", "t": 0.0, "ataques": {}, "fases": [1], "parado": 0.0, "fora": 0.0, "musica": {}, "golpes": 0}
+	var lembra := {}
+	var sem_atacar := 0.0
+	var id := b.id
+	var tipo := b.tipo
+	var total := 0
+	while r.t < limite:
+		await get_tree().process_frame
+		var d := get_process_delta_time()
+		r.t += d
+		if not is_instance_valid(b) or not c.inimigos.has(id):
+			r.fim = "venci" if not eu.caido else "sumiu"
+			break
+		if eu.caido:
+			r.fim = "perdi"
+			break
+		r.vida = b.hp / b.hp_max
+		if b.fase != r.fases[-1]:
+			r.fases.append(b.fase)
+		if b.nome_ataque != "":
+			r.ataques[b.nome_ataque] = true
+		var tonto := b.atordoado > 0.0 or b.espelho > 0.0
+		sem_atacar = 0.0 if b.atacando() or tonto or b.alvo == null else sem_atacar + d
+		r.parado = maxf(r.parado, sem_atacar)
+		if not b.position.is_finite() or not Rect2(Vector2.ZERO, RpgChao.TAM).has_point(b.position):
+			r.fora += d
+		if c.andar(b.position, b.position, b.raio).distance_to(b.position) > 12.0 and not b.atacando():
+			r.fora += d
+		total = maxi(total, c.golpes.size() + c.tiros.size())
+		if r.t > 2.0:
+			r.musica[Som.musica_atual()] = true
+		_jogar(b, habil, lembra)
+	c.andar_fixo = Vector2.ZERO
+	r.golpes = total
+	r.tipo = tipo
+	return r
+
+
+func _resumo_luta(r: Dictionary) -> String:
+	return "%s em %.0fs, vida do chefe %d%%, fases %s, ataques %s, parries %d, dano levado %d, maior pausa %.1fs, preso %.1fs, golpes juntos %d, música %s" % [r.fim, r.t, roundi(r.get("vida", 0.0) * 100.0), r.fases, r.ataques.keys(), c.luta.parries, roundi(c.luta.recebido), r.parado, r.fora, r.golpes, r.musica.keys()]
+
+
+func _chefe(tipo: String) -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--semente="):
+			seed(int(a.trim_prefix("--semente=")))
+	_pronto_para(tipo)
+	if tipo != "guardiao":
+		RpgFicha.d.mundo.guardiao = true
+	jogo.jogar_sozinho()
+	await esperar(0.3)
+	# 1) perder: o robô não reage a nada
+	var b := await _chegar(tipo)
+	ok(b != null, "o chefe está lá")
+	if b == null:
+		return
+	var id := b.id
+	RpgFicha.d.pocoes.hp = 0
+	var r := await _lutar(b, 0.0)
+	if r.fim != "perdi": # venceu sem se defender: fraco demais para a derrota aparecer
+		print("[%s] sem defesa: %s" % [parte, _resumo_luta(r)])
+	else:
+		ok(true, "sem se defender, perde", _resumo_luta(r))
+		await ate(func(): return not eu.caido, 6.0)
+		ok(not eu.caido and eu.position.distance_to(RpgChao.FOGUEIRA) < 200.0 and eu.hp == eu.hp_max, "acorda no acampamento com vida cheia")
+		await esperar(3.0)
+		if tipo == "kaelen":
+			ok(not c.inimigos.has(id) and not is_instance_valid(c.chefe), "Kaelen vai embora")
+		else:
+			b = _chefe_vivo(tipo)
+			ok(b != null and b.id == id and b.hp == b.hp_max and b.fase == 1 and b.position.distance_to(b.origem) < 120.0 and not b.atacando(), "o chefe volta ao começo", [b.hp, b.fase, b.position.distance_to(b.origem)] if b else [])
+	ok(c.golpes.is_empty() and Engine.time_scale == 1.0, "nada ficou para trás", [c.golpes.size(), Engine.time_scale])
+	# 2) vencer, com novas tentativas. Sem os monstros em volta, para contar só o chefe
+	for e: RpgInimigo in c.inimigos.values():
+		if not e.chefe():
+			c.inimigos.erase(e.id)
+			e.queue_free()
+	c._vagas = []
+	RpgFicha.d.pocoes.hp = 12
+	var antes := {"abates": int(RpgFicha.d.abates), "itens": RpgFicha.d.itens.size(), "xp": int(RpgFicha.d.xp), "nivel": int(RpgFicha.d.nivel)}
+	for vez in 6:
+		b = await _chegar(tipo)
+		if b == null:
+			ok(false, "o chefe voltou para outra tentativa")
+			return
+		ok(b.hp == b.hp_max and b.fase == 1, "tentativa %d começa do zero" % (vez + 1))
+		r = await _lutar(b, 0.85)
+		print("[%s] tentativa %d: %s" % [parte, vez + 1, _resumo_luta(r)])
+		ok(r.fora < 0.5, "o chefe não fica preso nem sai do mapa", r.fora)
+		ok(r.parado < 9.0, "o chefe não para de lutar", r.parado)
+		ok(r.musica.keys() == [tipo], "música do chefe a luta toda", r.musica.keys())
+		if r.fim != "perdi":
+			break
+		await ate(func(): return not eu.caido, 6.0)
+		await esperar(3.0)
+		RpgFicha.d.pocoes.hp = 12
+	ok(r.fim == "venci", "venci a luta", r.fim)
+	if r.fim != "venci":
+		return
+	if tipo != "guardiao":
+		ok(r.fases == [1, 2, 3], "passou pelas três fases", r.fases)
+	await esperar(0.3)
+	ok(int(RpgFicha.d.abates) == antes.abates + 1 and (int(RpgFicha.d.xp) > antes.xp or int(RpgFicha.d.nivel) > antes.nivel), "ganhei experiência, uma vez só")
+	ok(RpgFicha.tem_titulo({"guardiao": "guardiao", "kaelen": "desbravador", "mordekaiser": "ferro"}[tipo]), "ganhei o título")
+	ok(FileAccess.get_file_as_string(RpgFicha.arquivo).contains('"abates":%d' % (antes.abates + 1)) or FileAccess.get_file_as_string(RpgFicha.arquivo).contains('"abates": %d' % (antes.abates + 1)), "a vitória já está salva")
+	ok(c.golpes.is_empty() and Engine.time_scale == 1.0 and not eu.caido, "a luta terminou limpa")
+	await esperar(1.0)
+	ok(Som.musica_atual() != tipo, "a música volta à da região", Som.musica_atual())
+	if tipo == "guardiao":
+		eu.position = Vector2(RpgChao.PORTAO - 120.0, RpgChao.caminho_y(RpgChao.PORTAO))
+		c.andar_fixo = Vector2.RIGHT
+		await ate(func(): return eu.position.x > RpgChao.PORTAO + 80.0, 5.0)
+		c.andar_fixo = Vector2.ZERO
+		ok(eu.position.x > RpgChao.PORTAO + 80.0, "atravesso o portão andando", roundi(eu.position.x))
+
+
+## O eco da arena de treino: no nível do jogador e sem prêmio.
+func luta_eco() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--semente="):
+			seed(int(a.trim_prefix("--semente=")))
+	_pronto_para("kaelen")
+	jogo.jogar_sozinho()
+	await esperar(0.3)
+	for tipo in ["kaelen", "mordekaiser"]:
+		eu.position = RpgChao.ARENA + Vector2(0, 170)
+		eu.encher()
+		RpgFicha.d.pocoes.hp = 12
+		var n := int(RpgFicha.d.abates)
+		c.pedir_eco.rpc_id(1, 20, tipo)
+		await esperar(0.1)
+		var b := c.chefe
+		var r := await _lutar(b, 0.95)
+		print("[%s] tentativa 1: eco %s %s" % [parte, tipo, _resumo_luta(r)])
+		ok(r.fim == "venci" and r.fases == [1, 2, 3], "venci o eco de " + tipo, r.fim)
+		ok(r.parado < 9.0 and r.fora < 0.5 and int(RpgFicha.d.abates) == n, "eco sem travar e sem prêmio", [r.parado, r.fora])
+		await ate(func(): return not eu.caido, 6.0)
+		await esperar(4.0)
+
+
+## Dois jogadores contra o Guardião e o Mordekaiser (rodar chefe_a e chefe_b juntos).
+func chefe_a() -> void: await _chefe_dupla(true)
+func chefe_b() -> void: await _chefe_dupla(false)
+
+
+func _chefe_dupla(host: bool) -> void:
+	RpgFicha.d.nome = "A" if host else "B"
+	_pronto_para("kaelen")
+	if host:
+		jogo.hospedar()
+		c._vagas = c._vagas.filter(func(v): return v.tipo in ["guardiao", "mordekaiser"])
+		for e: RpgInimigo in c.inimigos.values():
+			if not e.chefe():
+				c.inimigos.erase(e.id)
+				e.queue_free()
+	else:
+		await esperar(1.5)
+		jogo.entrar("127.0.0.1")
+		await ate(func(): return jogo.campo != null and jogo.campo.eu != null, 15.0)
+	await ate(func(): return c.jogadores.size() == 2, 15.0)
+	await esperar(0.5)
+	var outro: RpgJogador = c.jogadores.values().filter(func(j): return j != eu)[0]
+	for tipo in ["guardiao", "mordekaiser"]:
+		var b := _chefe_vivo(tipo)
+		var um := RpgInimigo.new() # quanto ele teria contra uma pessoa só
+		um.preparar(tipo, b.nivel, 1)
+		var base := um.hp_max
+		um.free()
+		eu.encher()
+		RpgFicha.d.pocoes.hp = 30
+		eu.position = b.origem + Vector2(-300, 60 if host else -60)
+		await ate(func(): return outro.position.distance_to(b.position) < 700.0, 5.0)
+		await ate(func(): return b.hp_max > base * 1.5, 3.0)
+		ok(is_equal_approx(b.hp_max, base * 1.8), tipo + ": mais vida contra dois jogadores", [roundi(b.hp_max), roundi(base * 1.8)])
+		var id := b.id
+		if not host and tipo == "mordekaiser": # caio de propósito, e o amigo me levanta no meio da luta
+			await esperar(1.0)
+			eu.levar_dano(99999.0)
+			ok(eu.caido, "caí na luta")
+			await ate(func(): return not eu.caido, 14.0)
+			ok(not eu.caido and eu.position.distance_to(b.origem) < 1200.0, "o amigo me levantou no meio da luta")
+		elif host and tipo == "mordekaiser":
+			await ate(func(): return outro.caido, 5.0)
+			var fim := Time.get_ticks_msec() + 12000
+			while outro.caido and Time.get_ticks_msec() < fim:
+				if eu.caido:
+					eu.levantar(1.0)
+				eu.hp = eu.hp_max
+				eu.position = outro.position + Vector2(20, 0)
+				c.segura_fixo.falar = true
+				await get_tree().process_frame
+			c.segura_fixo.falar = false
+		var r := {}
+		for vez in 8: # quem cai se levanta e volta, para a luta chegar ao fim
+			r = await _lutar(b, 0.9, 40.0)
+			if r.fim != "perdi":
+				break
+			await esperar(0.5)
+			if eu.caido:
+				eu.levantar(1.0)
+			if not c.inimigos.has(id):
+				r.fim = "venci"
+				break
+		print("[%s] tentativa 1: %s %s" % [parte, tipo, _resumo_luta(r)])
+		ok(r.fim == "venci", "vencemos " + tipo, r.fim)
+		await esperar(0.6)
+		ok(RpgFicha.tem_titulo("guardiao" if tipo == "guardiao" else "ferro"), "os dois ganham o título de " + tipo)
+		if tipo == "guardiao":
+			ok(c.mundo.guardiao, "o portão abre para os dois")
+		if eu.caido:
+			eu.levantar(1.0)
+	await esperar(1.0 if host else 0.3)
+	Rede.sair()
+
+
+## Os golpes de área grande são rápidos, mas ainda dá para sair: reage em 0,35 s, anda para fora e esquiva uma vez.
+func escapar() -> void:
+	_pronto_para("kaelen")
+	jogo.jogar_sozinho()
+	await esperar(0.2)
+	limpar_inimigos()
+	for q in [["kaelen", "pulso", 2], ["mordekaiser", "obliterar", 3], ["mordekaiser", "reino", 3]]:
+		var livrou := 0
+		for vez in 10:
+			eu.position = RpgChao.ARENA + Vector2(0, 60)
+			c.pedir_eco.rpc_id(1, 30, q[0])
+			await esperar(0.05)
+			var b := c.chefe
+			b.position = RpgChao.ARENA
+			b.fase = q[2]
+			b.interromper(9.0)
+			b.alvo = eu
+			eu.encher()
+			eu.invuln = 0.0
+			eu.esquiva_t = 9.0
+			c.golpes.clear()
+			b.usar(q[1])
+			await esperar(0.35)
+			var g: Dictionary = b.aviso
+			var sai: Vector2 = g.d.orthogonal() if g.forma == "linha" else (Vector2.from_angle(randf() * TAU) if q[1] == "reino" else Vector2.DOWN)
+			while not b.passo.is_empty():
+				c.andar_fixo = sai
+				if c.golpes.any(func(x): return x.aviso - x.t < 0.1 and RpgGolpe.dentro(eu.position, eu.raio, x)):
+					eu.apertou("esquiva")
+				await get_tree().process_frame
+			c.andar_fixo = Vector2.ZERO
+			if eu.hp >= eu.hp_max:
+				livrou += 1
+			b.fila = []
+			c.inimigo_sumiu(b.id)
+			await esperar(0.6)
+		ok(livrou >= 9, "dá para escapar: " + q[1], "%d de 10" % livrou)

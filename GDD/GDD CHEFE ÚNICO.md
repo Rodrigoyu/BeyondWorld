@@ -53,7 +53,7 @@ A arena escurece (fica visível apenas o brilho da arma dele e os efeitos visuai
     
 - **Chuva de Lâminas:** Dispara 6 lâminas flutuantes em sequência. O jogador pode esquivar ou **aparar as lâminas de volta** para encher a barra de postura do chefe.
     
-- **Pulso do Núcleo (Ataque Carregado):** Ele crava a arma no chão e carrega uma onda de choque por 4 segundos. Acertar uma _Skill Chain_ durante a carga cancela o golpe e dá **+50 de Postura**.
+- **Pulso do Núcleo (Ataque Carregado):** Ele crava a arma no chão e carrega uma onda de choque por 2 segundos. Acertar uma _Skill Chain_ durante a carga cancela o golpe e dá **+50 de Postura**.
     
 
 #### **Fase 3 (25% a 0% HP) — Fúria Silenciosa**

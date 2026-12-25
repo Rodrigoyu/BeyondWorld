@@ -44,6 +44,7 @@ var vezes := 0
 var nome_ataque := ""
 var sozinho_t := 0.0
 var participantes := {}
+var grupo := 0 ## para quantos jogadores a vida do chefe está ajustada (0 = ainda não ajustou)
 var heroi: Heroi
 var folha := {} ## chefes com folha de quadros própria: animação -> {tex, w, h, col, n, acerto, ox, oy}
 var _anim := "parado"
@@ -168,6 +169,7 @@ func _pensar(delta: float) -> void:
 		lento_t -= delta
 		ritmo = lento_f
 	espelho = maxf(0.0, espelho - delta)
+	_ajustar_ao_grupo()
 	_escolher_alvo(delta)
 	if not passo.is_empty():
 		_executar(delta)
@@ -200,6 +202,22 @@ func _pensar(delta: float) -> void:
 	andando = longe
 	if minha_vez and espera <= 0.0 and (not longe or (chefe() and v.length() < 9.0 * RpgRegras.M)):
 		_escolher_ataque(v.length() / RpgRegras.M)
+
+
+## O Guardião e o Mordekaiser já estão no mapa quando os amigos chegam. Até o primeiro golpe,
+## a vida deles acompanha quantos jogadores estão por perto.
+func _ajustar_ao_grupo() -> void:
+	if not chefe() or eco or tipo == "kaelen" or hp < hp_max or postura > 0.0:
+		return
+	var n := 0
+	for j: RpgJogador in campo.jogadores.values():
+		if j.position.distance_to(position) < 1500.0 and not campo.em_duelo(j.id):
+			n += 1
+	if n == 0 or n == grupo:
+		return
+	grupo = n
+	preparar(tipo, nivel, n)
+	campo.resultado.rpc(id, 0.0, "normal", hp, 0.0, postura_max, 0.0)
 
 
 func _escolher_alvo(delta: float) -> void:

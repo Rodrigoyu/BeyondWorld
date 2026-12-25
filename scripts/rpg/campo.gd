@@ -855,6 +855,10 @@ func resultado(id: int, dano: float, como: String, hp: float, postura: float, po
 	e.postura = postura
 	e.postura_max = postura_max
 	e.atordoado = tonto
+	if dano <= 0.0: # o chefe voltou ao começo, ou se ajustou ao tamanho do grupo
+		e.hp_max = hp
+		e.dano_mostrado = hp
+		return
 	e.pisca = 0.1
 	fx.numero(e.position + Vector2(0, -34 * e.info.esc), dano, como)
 	fx.anel(e.position, 22.0, Color(1, 1, 1, 0.8))
@@ -974,6 +978,7 @@ func chefe_desistiu(e: RpgInimigo) -> void:
 		e.postura_max = 100.0
 		e.position = e.origem
 		e.participantes = {}
+		e.grupo = 0
 		if e.fase > 1:
 			mudou_fase.rpc(e.id, 1)
 		resultado.rpc(e.id, 0.0, "normal", e.hp, 0.0, 100.0, 0.0)

@@ -194,6 +194,11 @@ static func visual_arma(it: Dictionary) -> String:
 	return "%s_%s" % [ARMAS[it.arma].spr, MATERIAIS[it.lamina].visual]
 
 
+## Preço para redistribuir os atributos. A primeira vez é grátis, e antes do nível 10 também.
+static func custo_respec(nivel: int, vezes: int) -> int:
+	return 0 if vezes == 0 or nivel < 10 else 100 + nivel * 25
+
+
 static func raridade(it: Dictionary) -> int:
 	if it.tipo == "arma":
 		return maxi(int(MATERIAIS[it.lamina].cor), maxi(int(MATERIAIS[it.nucleo].cor), int(MATERIAIS[it.cabo].cor)))

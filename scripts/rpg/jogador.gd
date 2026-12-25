@@ -125,7 +125,7 @@ func _dono(delta: float) -> void:
 	if caido:
 		caido_t += delta
 		var limite := 3.0 if campo.jogadores.size() == 1 else 15.0
-		if caido_t > limite:
+		if caido_t > limite and campo.duelo.is_empty():
 			campo.voltar_ao_acampamento()
 		return
 	mira = campo.mira_de(self)
@@ -726,11 +726,14 @@ func aplicar(e: Array) -> void:
 func _draw() -> void:
 	if not local:
 		var f := ThemeDB.fallback_font
+		var rival := campo.eh_rival(id)
+		var aliado := campo.aliado(id)
+		var cor_nome := Color("ff8a7a") if rival else (Color("7fc4ff") if aliado else Color("9fe8ff"))
 		draw_string_outline(f, Vector2(-80, -74), nome, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, 4, Color(0, 0, 0, 0.7))
-		draw_string(f, Vector2(-80, -74), nome, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color("9fe8ff") if not campo.eh_rival(id) else Color("ff8a7a"))
+		draw_string(f, Vector2(-80, -74), nome, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, cor_nome)
 		draw_rect(Rect2(-24, -70, 48, 5), Color(0, 0, 0, 0.6))
-		draw_rect(Rect2(-24, -70, 48.0 * clampf(hp / maxf(hp_max, 1.0), 0.0, 1.0), 5), Color("6fe06f"))
-	if caido and not local:
+		draw_rect(Rect2(-24, -70, 48.0 * clampf(hp / maxf(hp_max, 1.0), 0.0, 1.0), 5), Color("f0503c") if rival else (Color("4aa8ff") if aliado else Color("6fe06f")))
+	if caido and not local and campo.duelos.posso_levantar(id):
 		draw_string(ThemeDB.fallback_font, Vector2(-80, 24), RpgToque.dica("Segure G para levantar", "Segure para levantar"), HORIZONTAL_ALIGNMENT_CENTER, 160, 13, Color("ffd76a"))
 	if arco_t >= 0.0:
 		draw_arc(Vector2(0, -28), 30.0, -PI / 2, -PI / 2 + TAU * minf(arco_t / 0.6, 1.0), 24, Color("ffd76a") if arco_t >= 0.6 else Color(1, 1, 1, 0.6), 3.0)

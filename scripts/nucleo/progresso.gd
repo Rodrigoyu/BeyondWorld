@@ -31,7 +31,7 @@ func _caminho() -> String:
 func _novo() -> Dictionary:
 	return {
 		"nome": "Mago", "classe": 0, "elemento": 0, "ouro": 0, "pocoes": 0, "andar": 1, "ip": "127.0.0.1",
-		"som": true, "toque": 0, "toque_tam": 100, "toque_opac": 70, "titulo": "", "titulos": [], "contas": {}, "materiais": {},
+		"som": true, "vol_geral": 100, "vol_efeitos": 100, "vol_musica": 70, "vol_ambiente": 70, "toque": 0, "toque_tam": 100, "toque_opac": 70, "titulo": "", "titulos": [], "contas": {}, "materiais": {},
 		"armas": {"manopla1": 0, "cajado1": 0, "grimorio1": 0},
 		"prof": {"espada": 0, "manopla": 0, "cajado": 0, "grimorio": 0},
 		"skills": {}, "herois": [],

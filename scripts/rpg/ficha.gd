@@ -10,7 +10,8 @@ static func novo() -> Dictionary:
 	var f := {"versao": 1, "nome": "Jogador", "aparencia": "andarilho", "ip": "", "nivel": 1, "xp": 0, "pontos": 0, "ouro": 60,
 		"atr": {}, "itens": [], "loadout": ["", "", ""], "equip": {"cabeca": "", "peito": "", "luvas": "", "botas": "", "ac1": "", "ac2": ""},
 		"mat": {"madeira": 6, "nucleo_simples": 4, "couro": 4, "minerio": 3, "fragmento": 2}, "pocoes": {"hp": 5, "mp": 3, "est": 2}, "atalhos": ["hp", "mp", "est"],
-		"maestria": {}, "escolhas": {}, "titulos": [], "parries_seguidos": 0, "abates": 0,
+		"maestria": {}, "escolhas": {}, "titulos": [], "parries_seguidos": 0, "abates": 0, "respecs": 0,
+		"mundo_id": "", "troca": {}, "trocas": [], # troca no meio do caminho e as que este mundo já concluiu (trocas.gd)
 		"mundo": {"guardiao": false, "kaelen": false, "hora": 480.0}}
 	for a in RpgRegras.ATRIB:
 		f.atr[a] = 10
@@ -41,14 +42,22 @@ static func carregar() -> void:
 			DirAccess.copy_absolute(arquivo, arquivo + ".com_problema")
 
 
-static func salvar() -> void:
+static func salvar() -> bool:
 	var tmp := arquivo + ".novo"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
-	if f == null:
-		return
-	f.store_string(JSON.stringify(d))
+	if f == null or not f.store_string(JSON.stringify(d)):
+		return false
 	f.close()
-	DirAccess.rename_absolute(tmp, arquivo)
+	return DirAccess.rename_absolute(tmp, arquivo) == OK
+
+
+## Identifica o mundo deste jogador, para conferir trocas interrompidas.
+static func mundo_id() -> String:
+	if str(d.mundo_id) == "":
+		var r := RandomNumberGenerator.new()
+		r.randomize()
+		d.mundo_id = "%08x%08x" % [r.randi(), r.randi()]
+	return d.mundo_id
 
 
 static func item(uid: String) -> Dictionary:
@@ -156,6 +165,31 @@ static func ativas(tipo: String) -> Array:
 	var m := int(d.maestria[tipo].nivel)
 	var e: Array = d.escolhas[tipo]
 	return [e[0], e[1] if m >= 10 else "", RpgRegras.ARMAS[tipo].skills[4] if m >= 25 else ""]
+
+
+static func pontos_gastos() -> int:
+	var n := 0
+	for k in RpgRegras.ATRIB:
+		n += maxi(0, int(d.atr[k]) - 10)
+	return n
+
+
+static func custo_respec() -> int:
+	return RpgRegras.custo_respec(int(d.nivel), int(d.respecs))
+
+
+## Devolve os pontos gastos em atributos. Equipamento, nível, maestria e títulos não mudam.
+static func redistribuir() -> int:
+	var n := pontos_gastos()
+	var custo := custo_respec()
+	if n == 0 or int(d.ouro) < custo:
+		return 0
+	d.ouro = int(d.ouro) - custo
+	for k in RpgRegras.ATRIB:
+		d.atr[k] = mini(int(d.atr[k]), 10)
+	d.pontos = int(d.pontos) + n
+	d.respecs = int(d.respecs) + 1
+	return n
 
 
 static func xp_proximo() -> int:

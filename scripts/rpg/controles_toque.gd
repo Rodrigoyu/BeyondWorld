@@ -433,9 +433,9 @@ func _botoes() -> void:
 	_falar()
 
 
-func _simbolo(c: Vector2, s: Dictionary, cor: Color, k: float) -> void:
+func _simbolo(c: Vector2, s: Dictionary, cor: Color, k: float, sid := "") -> void:
 	_tela.draw_set_transform(c, 0.0, Vector2(k, k))
-	hud._icone_skill(Vector2.ZERO, s, cor)
+	hud._icone_skill(Vector2.ZERO, s, cor, sid)
 	_tela.draw_set_transform(Vector2.ZERO)
 
 
@@ -456,7 +456,7 @@ func _habilidades(forca: Callable, k: float) -> void:
 			continue
 		var s: Dictionary = RpgRegras.SKILLS[ativas[i]]
 		var cd: float = eu.recargas.get(ativas[i], 0.0)
-		_simbolo(meio, s, Color(1, 1, 1, a) if cd <= 0.0 else Color(0.5, 0.55, 0.65, a), k)
+		_simbolo(meio, s, Color(1, 1, 1, a) if cd <= 0.0 else Color(0.5, 0.55, 0.65, a), k, ativas[i])
 		if cd > 0.0:
 			_recarga(r, cd / float(s.cd))
 			_tela.draw_arc(meio, r.size.x * 0.4, -PI / 2, -PI / 2 + TAU * (1.0 - cd / float(s.cd)), 32, Color("35e0ff"), 3.0)

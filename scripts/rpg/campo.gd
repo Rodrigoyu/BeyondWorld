@@ -4,6 +4,9 @@ extends Node2D
 
 signal abrir_loja(qual: String)
 signal convite(de: int, nome: String, nivelado: bool)
+signal convite_sumiu ## o convite na tela não vale mais
+signal fechar_menu
+signal grupo_mudou
 
 const LUZ := [[0, "4a5590"], [300, "4a5590"], [390, "d8a890"], [480, "ffffff"], [1020, "ffffff"], [1140, "f0a880"], [1230, "5a62a0"], [1440, "4a5590"]]
 
@@ -18,8 +21,10 @@ var hora := 480.0
 var travado := false ## uma janela está aberta
 var golpes: Array = []
 var tiros: Array = []
-var duelo := {}
-var duelistas := {}
+var duelo := {} ## o duelo em que estou (duelos.gd), ou vazio
+var duelistas := {} ## quem está lutando agora -> 0 (time A) ou 1 (time B)
+var duelos: RpgDuelos
+var trocas: RpgTrocas
 var luta := {"parries": 0, "recebido": 0.0, "dado": 0.0, "t": 0.0}
 var chefe: RpgInimigo
 var recados: Array = [] ## [texto, cor, tempo]
@@ -52,6 +57,9 @@ var _clima: RpgClima
 var _onde := 0 ## região em que estou
 var _anunciado := 0 ## chefe que já foi apresentado
 var _t := 0.0
+var _som_t := 0.0
+var _passo := 0.0
+var _passo_de := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -117,6 +125,14 @@ func _ready() -> void:
 	_npcs.append(["", RpgChao.FOGUEIRA, "", f])
 	_clima = RpgClima.new()
 	add_child(_clima)
+	duelos = RpgDuelos.new()
+	duelos.campo = self
+	duelos.name = "Duelos" # os nomes precisam ser iguais em todos os aparelhos
+	add_child(duelos)
+	trocas = RpgTrocas.new()
+	trocas.campo = self
+	trocas.name = "Trocas"
+	add_child(trocas)
 	multiplayer.peer_disconnected.connect(_saiu)
 
 
@@ -130,6 +146,7 @@ func iniciar_como_host() -> void:
 	mundo = {"guardiao": bool(RpgFicha.d.mundo.guardiao), "kaelen": bool(RpgFicha.d.mundo.kaelen)}
 	hora = float(RpgFicha.d.mundo.hora)
 	_criar_jogador(1, true)
+	trocas.conferir()
 	var r := RandomNumberGenerator.new()
 	r.seed = 21
 	_vagas.append({"p": RpgChao.BONECO, "tipo": "boneco", "nivel": 1, "t": 0.0, "id": 0})
@@ -233,6 +250,7 @@ func receber_mundo(js: Array, es: Array, m: Dictionary, h: float) -> void:
 		i.aplicar(e[3])
 		i.dano_mostrado = i.hp
 	avisar("Você entrou no mundo de %s" % jogadores[1].nome)
+	trocas.conferir()
 
 
 @rpc("authority", "call_local", "reliable")
@@ -254,6 +272,7 @@ func _criar_jogador(id: int, local: bool, nome := "", aparencia := "andarilho") 
 	j.destino = j.position
 	jogadores[id] = j
 	camada.add_child(j)
+	grupo_mudou.emit()
 	if local:
 		eu = j
 		_camera.position = j.position
@@ -266,11 +285,11 @@ func _saiu(id: int) -> void:
 	if not jogadores.has(id):
 		return
 	avisar("%s saiu" % jogadores[id].nome)
-	if not duelo.is_empty() and duelo.rival == id:
-		_fechar_duelo(true)
-	duelistas.erase(id)
 	jogadores[id].queue_free()
 	jogadores.erase(id)
+	duelos.saiu(id)
+	trocas.saiu(id)
+	grupo_mudou.emit()
 	for e: RpgInimigo in inimigos.values():
 		e.alvo = null
 
@@ -307,6 +326,7 @@ func _process(delta: float) -> void:
 	chao.animar(delta, clampf((0.95 - _luz.color.get_luminance()) * 1.8, 0.0, 1.0), eu.position)
 	_clima.atualizar(delta, _camera.position, _camera.zoom.x)
 	_anunciar()
+	_sonoplastia(delta)
 	_interacao(delta)
 	_segurar(delta)
 	_enviar(delta)
@@ -331,6 +351,49 @@ func _anunciar() -> void:
 			luta = {"parries": 0, "recebido": 0.0, "dado": 0.0, "t": 0.0}
 			e.provocar()
 			Som.tocar("chefe")
+
+
+## O chefe com quem estou lutando, ou que está bem perto.
+func chefe_perto() -> RpgInimigo:
+	var alvo: RpgInimigo = null
+	for i: RpgInimigo in inimigos.values():
+		var longe := i.position.distance_to(eu.position)
+		if i.chefe() and not i.morto and longe < 1000.0 and (i.hp < i.hp_max or longe < 600.0):
+			alvo = i
+	return alvo
+
+
+## Passos, música da região ou do chefe, e os sons do lugar.
+func _sonoplastia(delta: float) -> void:
+	var p := eu.position
+	var andou := p.distance_to(_passo_de)
+	_passo_de = p
+	if andou < 20.0 and eu.acao.is_empty() and eu.esquiva_t > 0.5: # teletransporte e esquiva não contam
+		_passo += andou
+		if _passo > 62.0:
+			_passo = 0.0
+			Som.tocar("passo")
+	_som_t -= delta
+	if _som_t > 0.0:
+		return
+	_som_t = 0.25
+	var r := RpgChao.regiao(p.x)
+	var fogo := p.distance_to(RpgChao.FOGUEIRA)
+	var luta_com := chefe_perto()
+	if luta_com:
+		Som.musica(luta_com.tipo if Som.TRILHAS.has(luta_com.tipo) else "guardiao")
+	elif not duelo.is_empty():
+		Som.musica("guardiao")
+	elif fogo < 700.0:
+		Som.musica("acampamento")
+	else:
+		Som.musica(["floresta", "mata", "ruinas", "morte"][r])
+	var agua := minf(absf(p.x - RpgChao.RIO1), absf(p.x - RpgChao.RIO2))
+	for a in chao.agua:
+		agua = minf(agua, p.distance_to(a[0]) - float(a[1]))
+	var noite := clampf((0.9 - _luz.color.get_luminance()) * 1.6, 0.0, 1.0)
+	Som.ambiente({"vento": [0.45, 0.4, 0.3, 0.5][r] + 0.25 * noite, "fogo": 1.0 - fogo / 480.0, "agua": 1.0 - agua / 420.0,
+		"eco": [0.0, 0.0, 0.7, 0.9][r], "grilos": noite * [0.9, 0.6, 0.0, 0.0][r]})
 
 
 func _iluminar(delta: float) -> void:
@@ -428,20 +491,30 @@ func alvos(forma: Dictionary) -> Array:
 	for e: RpgInimigo in inimigos.values():
 		if not e.morto and RpgGolpe.dentro(e.position, e.raio, forma):
 			saida.append(e)
-	var r := rival()
-	if r != null and RpgGolpe.dentro(r.position, r.raio, forma):
-		saida.append(r)
+	for r: RpgJogador in rivais():
+		if RpgGolpe.dentro(r.position, r.raio, forma):
+			saida.append(r)
 	return saida
 
 
-func rival() -> RpgJogador:
-	if duelo.is_empty() or not jogadores.has(duelo.rival) or duelo.espera > 0.0:
-		return null
-	return jogadores[duelo.rival]
+## Os adversários do duelo que ainda estão de pé.
+func rivais() -> Array:
+	if duelo.is_empty() or duelo.espera > 0.0:
+		return []
+	var v := []
+	for id in duelo.times[1 - duelo.meu]:
+		if jogadores.has(id) and not jogadores[id].caido and not id in duelo.caidos:
+			v.append(jogadores[id])
+	return v
 
 
 func eh_rival(id: int) -> bool:
-	return not duelo.is_empty() and duelo.rival == id
+	return not duelo.is_empty() and id in duelo.times[1 - duelo.meu]
+
+
+## Está no meu time do duelo?
+func aliado(id: int) -> bool:
+	return not duelo.is_empty() and id in duelo.times[duelo.meu]
 
 
 func em_duelo(id: int) -> bool:
@@ -566,9 +639,9 @@ func _interacao(delta: float) -> void:
 		return
 	var p := eu.position
 	for j: RpgJogador in jogadores.values():
-		if j != eu and j.caido and j.position.distance_to(p) < 80.0:
+		if j != eu and j.caido and j.position.distance_to(p) < 80.0 and duelos.posso_levantar(j.id):
 			perto = {"k": "amigo", "txt": "Segure G para levantar %s" % j.nome, "id": j.id}
-	if perto.is_empty():
+	if perto.is_empty() and duelo.is_empty():
 		for n in [["ferreiro", RpgChao.FERREIRO, "G: Forja"], ["mercador", RpgChao.MERCADOR, "G: Loja"], ["treinador", RpgChao.TREINADOR, "G: Treinador"], ["fogueira", RpgChao.FOGUEIRA, "G: Descansar"], ["altar", RpgChao.ALTAR, "G: Tocar no Relógio Quebrado"]]:
 			if n[0] == "altar" and is_instance_valid(chefe):
 				continue
@@ -579,7 +652,10 @@ func _interacao(delta: float) -> void:
 		perto.txt = "Levantando... %d%%" % int(_g_t / 2.0 * 100.0)
 		if _g_t >= 2.0:
 			_g_t = 0.0
-			levantar_se.rpc_id(perto.id)
+			if duelo.is_empty():
+				levantar_se.rpc_id(perto.id)
+			else:
+				duelos.pedir_levantar.rpc_id(1, duelo.n, perto.id)
 	else:
 		_g_t = 0.0
 
@@ -598,7 +674,7 @@ func interagir() -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func levantar_se() -> void:
-	if eu.caido:
+	if eu.caido and duelo.is_empty():
 		eu.levantar(0.4)
 		avisar("Um amigo levantou você!")
 
@@ -712,9 +788,9 @@ func _mover_tiros(delta: float) -> void:
 		if t.has("op") and t.op.get("guiado", false):
 			var melhor: Node2D = null
 			var d2 := 90000.0
-			for e: RpgInimigo in inimigos.values():
+			for e: Node2D in inimigos.values() + (rivais() if t.has("meu") else []):
 				var q: float = e.position.distance_squared_to(t.p)
-				if not e.morto and q < d2 and absf((e.position + Vector2(0, -22) - t.p).angle_to(t.d)) < 1.0:
+				if (e is RpgJogador or not e.morto) and q < d2 and absf((e.position + Vector2(0, -22) - t.p).angle_to(t.d)) < 1.0:
 					d2 = q
 					melhor = e
 			if melhor != null:
@@ -752,7 +828,7 @@ func _mover_tiros(delta: float) -> void:
 
 func mandar_golpe(e: Node2D, g: Dictionary) -> void:
 	if e is RpgJogador:
-		golpe_duelo.rpc_id(e.id, float(g.dano) * RpgRegras.DUELO_MULT, float(g.pos), g.crit, g.skill)
+		duelos.golpe_duelo.rpc_id(e.id, float(g.dano) * RpgRegras.DUELO_MULT, float(g.pos), g.crit)
 		return
 	if e.chefe():
 		luta.dado += float(g.dano) * RpgRegras.reducao(e.defesa())
@@ -788,7 +864,7 @@ func mandar_parry(quem: Node2D, pos: float, quebra: bool) -> void:
 	if quem is RpgInimigo:
 		aparou.rpc_id(1, quem.id, pos * (1.0 + RpgFicha.atr("FOR") / 200.0), quebra)
 	elif quem is RpgJogador:
-		aparado_duelo.rpc_id(quem.id, pos)
+		duelos.aparou(quem.id, pos)
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -993,7 +1069,7 @@ func novo_titulo(t: String) -> void:
 
 func derrubado() -> void:
 	if not duelo.is_empty():
-		duelo_acabou.rpc(duelo.rival, eu.id)
+		duelos.cai()
 		return
 	eu.cair()
 	Som.tocar("derrota")
@@ -1043,111 +1119,40 @@ func falar(s: String) -> void:
 	avisar(s, Color("c8d0ff"))
 
 
-# ------------------------------------------------------------ duelos e troca de itens
+# ------------------------------------------------------------ redistribuir atributos
 
-func convidar(id: int, nivelado: bool) -> void:
-	convite_duelo.rpc_id(id, nivelado)
-	avisar("Convite de duelo enviado para %s" % jogadores[id].nome)
-
-
-@rpc("any_peer", "reliable")
-func convite_duelo(nivelado: bool) -> void:
-	var q := multiplayer.get_remote_sender_id()
-	if jogadores.has(q) and duelo.is_empty() and not eu.caido:
-		convite.emit(q, jogadores[q].nome, nivelado)
-
-
-func aceitar_duelo(id: int, nivelado: bool) -> void:
-	if jogadores.has(id):
-		duelo_comecou.rpc(id, eu.id, nivelado)
-
-
-@rpc("any_peer", "call_local", "reliable")
-func duelo_comecou(a: int, b: int, nivelado: bool) -> void:
-	duelistas[a] = b
-	duelistas[b] = a
-	mostrar_faixa("DUELO: %s x %s" % [jogadores[a].nome, jogadores[b].nome])
-	Som.tocar("chefe")
-	if eu.id != a and eu.id != b:
-		return
-	duelo = {"rival": b if eu.id == a else a, "nivelado": nivelado, "espera": 3.0, "antes": [eu.hp, eu.mp]}
-	RpgFicha.nivelado = nivelado
-	eu.encher()
-	eu.postura = 0.0
-	eu.position = RpgChao.ARENA + Vector2(-150 if eu.id == a else 150, 0)
-	_camera.position = eu.position
-	depois(3.0, func():
-		if not duelo.is_empty():
-			duelo.espera = 0.0
-			mostrar_faixa("COMEÇOU!"))
-
-
-@rpc("any_peer", "call_local", "reliable")
-func golpe_duelo(dano: float, pos: float, crit: bool, _skill: String) -> void:
-	var q := _quem()
-	if duelo.is_empty() or duelo.rival != q or duelo.espera > 0.0:
-		return
-	if eu.receber({"dano": dano * (2.0 if eu.acao.get("tonto", false) else 1.0), "forca": "leve"}, jogadores[q]) != "dano" or duelo.is_empty():
-		return
-	eu.invuln = 0.08 # em duelo, combos precisam funcionar
-	eu.postura += pos
-	if crit:
-		tremer(8.0)
-	if eu.postura >= 100.0:
-		eu.postura = 0.0
-		eu.animar("atingido")
-		eu.agir("dor", 1.5, [], {"livre": 1.5, "preso": true, "tonto": true})
-		fx.texto_todos.rpc(eu.position + Vector2(0, -80), "ATORDOADO!", Color("ffd23c"))
-
-
-@rpc("any_peer", "call_local", "reliable")
-func aparado_duelo(pos: float) -> void:
-	if duelo.is_empty() or duelo.rival != _quem():
-		return
-	eu.postura = minf(99.0, eu.postura + pos)
-	eu.animar("atingido")
-	eu.agir("dor", 0.6, [], {"livre": 0.6, "preso": true})
-
-
-@rpc("any_peer", "call_local", "reliable")
-func duelo_acabou(vencedor: int, perdedor: int) -> void:
-	duelistas.erase(vencedor)
-	duelistas.erase(perdedor)
-	if jogadores.has(vencedor):
-		mostrar_faixa("%s VENCEU O DUELO" % jogadores[vencedor].nome.to_upper())
-	Som.tocar("nivel")
-	if not duelo.is_empty() and eu.id in [vencedor, perdedor]:
-		_fechar_duelo(false)
-
-
-func _fechar_duelo(saiu: bool) -> void:
-	var antes: Array = duelo.antes
-	duelo = {}
-	duelistas.erase(eu.id)
-	RpgFicha.nivelado = false
-	eu.acao = {}
-	eu.heroi.pose = -1
-	eu.animar("parado")
+func redistribuir() -> bool:
+	if not duelo.is_empty():
+		avisar("Não dá para redistribuir atributos durante um duelo", Color("ff9c8f"))
+		return false
+	var n := RpgFicha.redistribuir()
+	if n == 0:
+		return false
 	eu.hp_max = RpgFicha.hp_max()
-	eu.hp = clampf(antes[0], 1.0, eu.hp_max)
-	eu.mp = antes[1]
-	eu.invuln = 1.5
-	if saiu:
-		avisar("O duelo acabou porque o outro jogador saiu")
-
-
-func dar_item(id: int, it: Dictionary) -> void:
-	if not jogadores.has(id) or RpgFicha.equipado(it.uid) or RpgRegras.raridade(it) >= 5:
-		return
-	RpgFicha.d.itens.erase(it)
+	eu.hp = minf(eu.hp, eu.hp_max)
+	eu.mp = minf(eu.mp, RpgFicha.mp_max())
+	eu.est = minf(eu.est, RpgFicha.est_max())
 	RpgFicha.salvar()
-	item_recebido.rpc_id(id, it)
-	avisar("%s foi para %s" % [RpgRegras.nome_item(it), jogadores[id].nome])
+	fx.anel.rpc(eu.position, 90.0, Color("5fc8ff"))
+	Som.tocar("nivel")
+	avisar("Atributos redistribuídos: %d pontos devolvidos" % n, Color("ffd76a"))
+	return true
 
 
-@rpc("any_peer", "reliable")
-func item_recebido(it: Dictionary) -> void:
-	var q := multiplayer.get_remote_sender_id()
-	RpgFicha.receber({"itens": [it]})
-	RpgFicha.salvar()
-	avisar("%s te deu: %s" % [jogadores[q].nome if jogadores.has(q) else "Um amigo", RpgRegras.nome_item(it)], Color("ffd76a"))
+# ------------------------------------------------------------ duelos (as regras ficam em duelos.gd)
+
+## Convida um jogador para um duelo de um contra um.
+func convidar(id: int, nivelado: bool) -> void:
+	duelos.pedir([[eu.id], [id]], nivelado)
+
+
+func aceitar_duelo(_de: int, _nivelado: bool) -> void:
+	duelos.responder(true)
+
+
+func recusar_duelo() -> void:
+	duelos.responder(false)
+
+
+func texto_times() -> String:
+	return duelos.texto_times()

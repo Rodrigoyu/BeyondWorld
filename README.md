@@ -10,7 +10,7 @@ RPG de ação em pixel art feito no **Godot 4.8** para jogar sozinho ou em grupo
 >
 > *Também disponível na aba **[Releases](https://github.com/Rodrigoyu/BeyondWorld/releases)** (para versões futuras).*
 
-- **Arquivo:** `BeyondWorld.apk` (~61,8 MB)
+- **Arquivo:** `BeyondWorld.apk` (~48,8 MB)
 - **Requisitos:** Android `arm64-v8a` (maioria dos celulares atuais) — orientação paisagem (horizontal)
 - **Versão do jogo:** mantenha a mesma versão no PC e no celular para jogar em grupo
 

@@ -90,6 +90,8 @@ func mostrar_menu(motivo: String) -> void:
 	tela.entrar.connect(entrar)
 	menu.add_child(tela)
 	tela.mostrar_aviso(motivo, true)
+	Som.musica("acampamento")
+	Som.ambiente({"vento": 0.4})
 
 
 func _montar_vista() -> void:

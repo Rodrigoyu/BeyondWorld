@@ -17,11 +17,13 @@ var _corpo: VBoxContainer
 var _titulo: Label
 var _abas: HBoxContainer
 var _ouro: Label
-var _convite: PanelContainer
-var _recusar: Callable ## fecha o convite de duelo que está na tela
+var _convite: Control
+var _recusar: Callable ## fecha a pergunta ou o convite que está na tela
 var _meio: CenterContainer
 var _janela: VBoxContainer
 var _rola: ScrollContainer
+var _times := {} ## quem está em cada time, ao montar um duelo: 0 = A, 1 = B, 2 = fora
+var _ver := {} ## item que estou olhando na troca
 var _jogado := {} ## último item jogado fora, para poder trazer de volta
 
 
@@ -78,6 +80,22 @@ func _ready() -> void:
 	_ajustar()
 	campo.abrir_loja.connect(abrir)
 	campo.convite.connect(_mostrar_convite)
+	campo.convite_sumiu.connect(func(): if _perguntando(): _fechar_pergunta())
+	campo.fechar_menu.connect(func():
+		if _perguntando():
+			_recusar.call()
+		if aba != "":
+			fechar())
+	campo.grupo_mudou.connect(func(): if aba == "grupo": refazer())
+	campo.trocas.convidou.connect(func(nome):
+		_perguntar("TROCA", "%s quer trocar itens com você." % nome, "Aceitar", func(): campo.trocas.responder(true), func(): campo.trocas.responder(false)))
+	campo.trocas.abriu.connect(func(): _ver = {}; abrir("troca"))
+	campo.trocas.mudou.connect(func():
+		if aba == "troca":
+			if campo.trocas.atual.is_empty():
+				fechar()
+			else:
+				refazer())
 
 
 ## A janela cabe em qualquer tela: 94% da área livre, sem passar do tamanho do PC.
@@ -90,7 +108,16 @@ func _ajustar() -> void:
 	_rola.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if RpgToque.ativo() else ScrollContainer.SCROLL_MODE_DISABLED
 
 
+func _perguntando() -> bool:
+	return is_instance_valid(_convite) and not _convite.is_queued_for_deletion()
+
+
 func _unhandled_input(ev: InputEvent) -> void:
+	if _perguntando():
+		if ev.is_action_pressed("ui_cancel"):
+			_recusar.call()
+			get_viewport().set_input_as_handled()
+		return
 	if ev.is_action_pressed("r_menu"):
 		if aba == "":
 			abrir("mochila")
@@ -116,7 +143,7 @@ func abrir(qual: String) -> void:
 
 ## Botão Voltar do Android.
 func voltar() -> void:
-	if is_instance_valid(_convite) and not _convite.is_queued_for_deletion():
+	if _perguntando():
 		_recusar.call()
 	elif aba == "":
 		abrir("opcoes")
@@ -128,10 +155,13 @@ func fechar() -> void:
 	if get_viewport().gui_is_dragging():
 		get_viewport().gui_cancel_drag()
 	_jogado = {}
+	if aba == "troca":
+		campo.trocas.cancelar()
 	aba = ""
 	campo.travado = false
 	_raiz.visible = false
 	RpgFicha.salvar()
+	Progresso.salvar()
 
 
 func refazer() -> void:
@@ -142,7 +172,7 @@ func refazer() -> void:
 	for a in ABAS:
 		if a[0] == aba:
 			normal = true
-	for q in ABAS if normal else [[aba, {"ferreiro": "Forja", "mercador": "Loja", "treinador": "Treinador", "fogueira": "Fogueira"}[aba], {"ferreiro": "ferramenta", "mercador": "loja", "treinador": "medalha", "fogueira": "casa"}[aba]]]:
+	for q in ABAS if normal else [[aba, {"ferreiro": "Forja", "mercador": "Loja", "treinador": "Treinador", "fogueira": "Fogueira", "troca": "Troca"}[aba], {"ferreiro": "ferramenta", "mercador": "loja", "treinador": "medalha", "fogueira": "casa", "troca": "grupo"}[aba]]]:
 		var sim: bool = q[0] == aba
 		var bt := RpgVisual.botao(q[1], abrir.bind(q[0]), false, q[2])
 		bt.theme_type_variation = &"AbaAtiva" if sim else &"Aba"
@@ -158,6 +188,7 @@ func refazer() -> void:
 		"mercador": _loja()
 		"treinador": _treinador()
 		"fogueira": _fogueira()
+		"troca": _troca()
 
 
 func _linha(pai: Node, sep := 10) -> HBoxContainer:
@@ -178,10 +209,10 @@ func _coluna(pai: Node, larg := 0.0, cheia := false) -> VBoxContainer:
 
 
 ## Botões soltos na página, sem esticar até o fim da janela.
-func _botao_solto(b: Button) -> void:
+func _botao_solto(b: Button, pai: Node = null) -> void:
 	b.custom_minimum_size = Vector2(340, 44)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_corpo.add_child(b)
+	(pai if pai else _corpo).add_child(b)
 
 
 func _cartao(pai: Node, larg := 0.0, cheio := false) -> VBoxContainer:
@@ -241,6 +272,7 @@ func _personagem() -> void:
 		for q in [1, 5]:
 			l.add_child(RpgVisual.miudo("+%d" % q, _gastar_ponto.bind(k, q), int(d.pontos) < q))
 		l.add_child(RpgVisual.rotulo(RpgRegras.ATRIB_DESC[k], 13, RpgVisual.APAGADO))
+	_botao_respec(a)
 	a.add_child(RpgVisual.rotulo("Títulos", 18, RpgVisual.OURO))
 	if d.titulos.is_empty():
 		a.add_child(RpgVisual.rotulo("Nenhum ainda. Feitos incomuns dão títulos com bônus.", 14, RpgVisual.APAGADO, true))
@@ -270,6 +302,18 @@ func _gastar_ponto(k: String, q: int) -> void:
 		RpgFicha.d.pontos = int(RpgFicha.d.pontos) - q
 		RpgFicha.d.atr[k] = int(RpgFicha.d.atr[k]) + q
 	refazer()
+
+
+func _botao_respec(pai: Node) -> void:
+	var n := RpgFicha.pontos_gastos()
+	var custo := RpgFicha.custo_respec()
+	var preco := "grátis" if custo == 0 else "%d de ouro" % custo
+	var b := RpgVisual.miudo("Redistribuir atributos (%s)" % preco, func():
+		_perguntar("REDISTRIBUIR", "Devolver os %d pontos gastos e voltar todos os atributos para 10?\nCusto: %s. Equipamento, maestria e títulos não mudam." % [n, preco], "Redistribuir", func():
+			campo.redistribuir()
+			refazer()), n == 0 or int(RpgFicha.d.ouro) < custo or not campo.duelo.is_empty())
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	pai.add_child(b)
 
 
 # ------------------------------------------------------------ mochila
@@ -311,7 +355,7 @@ func pode_soltar(d: Dictionary, v: RpgVaga) -> bool:
 	match v.lugar:
 		"pocao": return false
 		"lixo", "desmontar": return RpgFicha.pode_descartar(it)
-		"amigo": return not RpgFicha.equipado(it.uid) and RpgRegras.raridade(it) < 5
+		"amigo": return RpgFicha.pode_descartar(it)
 	return RpgFicha.pode_mover(it, v.lugar, v.chave)
 
 
@@ -333,7 +377,7 @@ func levar(it: Dictionary, lugar: String, chave: Variant) -> void:
 		"desmontar":
 			RpgFicha.desmontar(it)
 			campo.avisar("%s virou material" % RpgRegras.nome_item(it))
-		"amigo": campo.dar_item(chave, it)
+		"amigo": campo.trocas.pedir(chave, it)
 		_:
 			RpgFicha.mover(it, lugar, chave)
 			escolhido = it.uid
@@ -402,9 +446,11 @@ func _mochila() -> void:
 		var fim := _linha(meio, 5)
 		_area(fim, "lixo", 0, "lixo", "Jogar fora")
 		_area(fim, "desmontar", 0, "ferramenta", "Desmontar\nem material")
+		if campo.jogadores.size() > 2: # não cabem todos na mesma linha
+			fim = _linha(meio, 5)
 		for j: RpgJogador in campo.jogadores.values():
 			if j != campo.eu:
-				_area(fim, "amigo", j.id, "grupo", "Dar para\n" + j.nome)
+				_area(fim, "amigo", j.id, "grupo", "Oferecer a\n" + j.nome)
 	var det := _cartao(h, 0, true)
 	_detalhes(det, RpgFicha.item(escolhido))
 	if not _jogado.is_empty() and d.itens.size() < RpgFicha.espacos():
@@ -463,7 +509,7 @@ func _rapidos(det: VBoxContainer, it: Dictionary, usado: bool) -> void:
 	_rapido(g, "Jogar fora", it, "lixo", 0, RpgFicha.pode_descartar(it))
 	for j: RpgJogador in campo.jogadores.values():
 		if j != campo.eu:
-			_rapido(g, "Dar: " + j.nome.left(9), it, "amigo", j.id, RpgRegras.raridade(it) < 5)
+			_rapido(g, "Oferecer: " + j.nome.left(8), it, "amigo", j.id, RpgFicha.pode_descartar(it))
 
 
 func _rapido(g: Node, texto: String, it: Dictionary, lugar: String, chave: Variant, pode: bool) -> void:
@@ -510,7 +556,15 @@ func _habilidades() -> void:
 			c.theme_type_variation = &"Cartao" if ativa and aberta else &"CartaoApagado"
 			var v := _coluna(c)
 			v.add_theme_constant_override("separation", 3)
-			v.add_child(RpgVisual.rotulo("%s  %s" % [["E", "R", "F"][tier - 1], s.nome], 14, RpgVisual.CLARO if aberta else RpgVisual.APAGADO))
+			var topo := _linha(v, 8)
+			var fig := RpgVisual.icone_skill(lista[i])
+			if fig:
+				var img := RpgVisual.imagem(fig, 48, true)
+				img.modulate = Color.WHITE if aberta else Color(0.5, 0.55, 0.65)
+				topo.add_child(img)
+			var nome := RpgVisual.rotulo(RpgToque.dica("%s  %s" % [["E", "R", "F"][tier - 1], s.nome], s.nome), 14, RpgVisual.CLARO if aberta else RpgVisual.APAGADO, true)
+			nome.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			topo.add_child(nome)
 			v.add_child(RpgVisual.rotulo(s.desc, 12, RpgVisual.CLARO if aberta else RpgVisual.APAGADO, true))
 			v.add_child(RpgVisual.rotulo("%d est.%s  x%.2f  %ss%s" % [s.est, "  %d mp" % s.mp if s.mp > 0 else "", s.mult, str(s.cd), "  [Swap]" if s.get("swap", false) else ""], 11, Color("9fd8c0")))
 			if not aberta:
@@ -540,33 +594,154 @@ func _grupo() -> void:
 		n.custom_minimum_size.x = 280
 		l.add_child(n)
 		if j != campo.eu:
-			var ocupado := not campo.duelo.is_empty() or campo.em_duelo(j.id)
+			var ocupado := campo.duelistas.size() > 0
+			l.add_child(RpgVisual.botao("Trocar itens", func(): campo.trocas.pedir(j.id), ocupado or not campo.trocas.atual.is_empty()))
 			l.add_child(RpgVisual.botao("Duelo nivelado", func(): campo.convidar(j.id, true); fechar(), ocupado))
 			l.add_child(RpgVisual.botao("Duelo livre", func(): campo.convidar(j.id, false); fechar(), ocupado))
-	_corpo.add_child(RpgVisual.rotulo("Nivelado: todos com a mesma vida, ataque e defesa. Livre: vale a build completa. Perder não tira nada.\nPara dar um item, arraste até \"Dar para\" na Mochila.", 14, RpgVisual.APAGADO, true))
+	if not campo.duelo.is_empty():
+		_botao_solto(RpgVisual.botao("Desistir do duelo", func(): campo.duelos.desistir(); fechar()))
+	_montar_times()
+	_corpo.add_child(RpgVisual.rotulo("Nivelado: todos com a mesma vida, ataque e defesa. Livre: vale a build completa. Perder não tira nada.\nEm times, um parceiro pode levantar o outro uma vez. A troca só acontece quando os dois confirmam a mesma oferta.", 14, RpgVisual.APAGADO, true))
+
+
+## Com 3 ou 4 pessoas, qualquer um monta os times: cada toque no nome muda o lado.
+func _montar_times() -> void:
+	var ids: Array = campo.jogadores.keys()
+	if ids.size() < 3:
+		return
+	for k in _times.keys():
+		if not k in ids:
+			_times.erase(k)
+	var conta := [0, 0, 0]
+	for k in _times:
+		conta[_times[k]] += 1
+	for id in ids: # quem ainda não tem lado completa os times
+		if not _times.has(id):
+			var t := 0 if conta[0] < 2 else (1 if conta[1] < 2 else 2)
+			_times[id] = t
+			conta[t] += 1
+	var v := _cartao(_corpo)
+	v.add_child(RpgVisual.rotulo("Duelo em times: toque em um nome para mudar de lado", 15, RpgVisual.OURO))
+	var l := _linha(v)
+	for id in ids:
+		var t: int = _times[id]
+		var b := RpgVisual.miudo("%s\n%s" % [campo.jogadores[id].nome.left(12), ["Time A", "Time B", "Fora"][t]], func(): _times[id] = (t + 1) % 3; refazer())
+		b.custom_minimum_size.x = 160
+		b.add_theme_color_override("font_color", [Color("9fdcff"), Color("ffa79a"), RpgVisual.APAGADO][t])
+		l.add_child(b)
+	var times := [[], []]
+	for id in ids:
+		if _times[id] < 2:
+			times[_times[id]].append(id)
+	var ruim: bool = campo.duelistas.size() > 0 or times[0].is_empty() or times[1].is_empty() or times[0].size() > 2 or times[1].size() > 2
+	l = _linha(v)
+	var nome := "%d contra %d" % [times[0].size(), times[1].size()]
+	l.add_child(RpgVisual.botao(nome + " nivelado", func(): campo.duelos.pedir(times, true); fechar(), ruim))
+	l.add_child(RpgVisual.botao(nome + " livre", func(): campo.duelos.pedir(times, false); fechar(), ruim))
+
+
+# ------------------------------------------------------------ troca
+
+func _troca() -> void:
+	var t := campo.trocas
+	var a := t.atual
+	if a.is_empty():
+		return
+	_titulo.text = "Troca com %s" % a.nome
+	var preso: bool = a.fase != "aberta"
+	var h := _linha(_corpo, 24)
+	var e := _coluna(h, 620)
+	e.add_theme_constant_override("separation", 5)
+	e.add_child(RpgVisual.rotulo("Sua oferta" + ("   (confirmada)" if a.ok[0] else ""), 16, Color("7dff9a") if a.ok[0] else RpgVisual.OURO))
+	_vagas_troca(e, a.minha.itens, func(it): if not preso: t.por_ou_tirar(it))
+	var lo := _linha(e, 5)
+	lo.add_child(RpgVisual.imagem(RpgVisual.icone_material("ouro"), 26, true))
+	var q := RpgVisual.rotulo(str(int(a.minha.ouro)), 16, RpgVisual.OURO)
+	q.custom_minimum_size.x = 90
+	lo.add_child(q)
+	for n in [-100, -10, -1, 1, 10, 100]:
+		var novo := clampi(int(a.minha.ouro) + n, 0, int(RpgFicha.d.ouro))
+		lo.add_child(RpgVisual.miudo("%+d" % n, func(): t.por_ouro(novo), preso or novo == int(a.minha.ouro)))
+	e.add_child(RpgVisual.rotulo("Sua mochila: toque em um item para oferecer", 14, RpgVisual.APAGADO))
+	var g := GridContainer.new()
+	g.columns = 12
+	g.add_theme_constant_override("h_separation", 5)
+	g.add_theme_constant_override("v_separation", 5)
+	e.add_child(g)
+	var dados: Array = a.minha.itens.map(func(it): return it.uid)
+	for it: Dictionary in RpgFicha.mochila():
+		var v := _vaga_troca(g, it, func(i): if not preso: t.por_ou_tirar(i))
+		v.marcada = not it.is_empty() and it.uid in dados
+		v.apagada = not it.is_empty() and not RpgFicha.pode_descartar(it)
+	var d := _coluna(h, 0, true)
+	d.add_theme_constant_override("separation", 5)
+	d.add_child(RpgVisual.rotulo("Oferta de %s%s" % [a.nome, "   (confirmada)" if a.ok[1] else ""], 16, Color("7dff9a") if a.ok[1] else RpgVisual.OURO))
+	_vagas_troca(d, a.dele.itens, func(_it): pass)
+	var ld := _linha(d, 5)
+	ld.custom_minimum_size.y = 44
+	ld.add_child(RpgVisual.imagem(RpgVisual.icone_material("ouro"), 26, true))
+	ld.add_child(RpgVisual.rotulo(str(int(a.dele.ouro)), 16, RpgVisual.OURO))
+	for it: Dictionary in a.dele.itens: # os nomes, para ninguém se enganar com o desenho
+		d.add_child(RpgVisual.rotulo(RpgRegras.nome_item(it), 13, RpgRegras.CORES[RpgRegras.raridade(it)].lightened(0.35), true))
+	var c := _cartao(d, 0, true)
+	if _ver.is_empty():
+		c.add_child(RpgVisual.rotulo("Toque em um item para ver os detalhes. Itens em uso, trancados ou únicos não podem ser trocados.", 14, RpgVisual.APAGADO, true))
+	else:
+		c.add_child(RpgVisual.rotulo(RpgRegras.nome_item(_ver), 16, RpgRegras.CORES[RpgRegras.raridade(_ver)], true))
+		c.add_child(RpgVisual.rotulo(RpgRegras.desc_item(_ver), 13, RpgVisual.CLARO, true))
+	_corpo.add_child(RpgVisual.rotulo("Concluindo a troca..." if preso else "Confira a oferta. Se alguém mudar qualquer coisa, as duas confirmações são desmarcadas.", 14, RpgVisual.APAGADO, true))
+	var fim := _linha(_corpo, 12)
+	fim.add_child(RpgVisual.botao("Desmarcar" if a.ok[0] else "Confirmar oferta", func(): t.confirmar(not a.ok[0]), preso or t.vazia()))
+	fim.add_child(RpgVisual.botao("Cancelar troca", fechar, preso))
+
+
+func _vagas_troca(pai: Node, itens: Array, tocou: Callable) -> void:
+	var l := _linha(pai, 5)
+	for i in RpgTrocas.MAX_ITENS:
+		_vaga_troca(l, itens[i] if i < itens.size() else {}, tocou)
+
+
+func _vaga_troca(pai: Node, it: Dictionary, tocou: Callable) -> RpgVaga:
+	var v := RpgVaga.new(Vector2(46, 46))
+	v.painel = self
+	v.lugar = "troca"
+	v.item = it
+	v.tocou.connect(func(_v):
+		if not it.is_empty():
+			Som.tocar("clique")
+			_ver = it
+			tocou.call(it)
+			refazer())
+	pai.add_child(v)
+	return v
 
 
 func _opcoes() -> void:
 	_titulo.text = "Opções"
+	var h := _linha(_corpo, 30)
+	var e := _coluna(h, 510)
+	RpgVisual.volumes(e)
+	var a := _coluna(h, 0, true)
 	_botao_solto(RpgVisual.botao("Som: %s" % ("ligado" if Progresso.dados.som else "desligado"), func():
 		Progresso.dados.som = not Progresso.dados.som
+		Som.aplicar_volumes()
 		Progresso.salvar()
-		refazer()))
+		refazer()), a)
 	_botao_solto(RpgVisual.botao("Toque: %s" % RpgToque.MODOS[int(Progresso.dados.toque)], func():
 		Progresso.dados.toque = (int(Progresso.dados.toque) + 1) % 3
 		Progresso.salvar()
 		_ajustar()
-		refazer()))
+		refazer()), a)
 	if RpgToque.ativo():
-		var l := _linha(_corpo)
+		var l := _linha(a)
 		for q in [["Tamanho", "toque_tam", RpgToque.TAMANHOS], ["Opacidade", "toque_opac", RpgToque.OPACIDADES]]:
 			var b := RpgVisual.botao("%s: %d%%" % [q[0], int(Progresso.dados[q[1]])], func():
 				Progresso.dados[q[1]] = RpgToque.proximo(q[2], int(Progresso.dados[q[1]]))
 				Progresso.salvar()
 				refazer())
-			b.custom_minimum_size.x = 260
+			b.custom_minimum_size.x = 250
 			l.add_child(b)
-	_botao_solto(RpgVisual.botao("Salvar e sair para o menu", func(): fechar(); sair.emit()))
+	_botao_solto(RpgVisual.botao("Salvar e sair para o menu", func(): fechar(); sair.emit()), a)
 	if RpgToque.ativo():
 		_corpo.add_child(RpgVisual.rotulo("Lado esquerdo da tela: andar. Ao lado, as três armas.\nBotão grande: atacar. Segure para o golpe pesado ou para puxar o arco, e arraste para mirar.\nEscudo: parry. Bota: esquiva. Acima deles, as três habilidades e as poções.\nHabilidade de área: arraste para escolher o lugar, ou solte para cair no inimigo mais perto.\nSem arrastar, a mira vai sozinha no inimigo mais perto.\n\nSkill Chain: use outra habilidade quando a borda dela brilhar.\nSwap: troque de arma quando a borda da arma piscar em verde.\nParry: toque quando o escudo piscar em dourado. Esquiva perfeita: desvie no último instante.", 15, RpgVisual.CLARO, true))
 		return
@@ -574,24 +749,45 @@ func _opcoes() -> void:
 
 
 func _mostrar_convite(de: int, nome: String, nivelado: bool) -> void:
-	if is_instance_valid(_convite):
-		_convite.queue_free()
-	_convite = PanelContainer.new()
+	_perguntar("DUELO", "%s te desafiou para um duelo %s.%s" % [nome, "nivelado" if nivelado else "livre", campo.texto_times()], "Aceitar", func(): campo.aceitar_duelo(de, nivelado), func(): campo.recusar_duelo())
+
+
+## Uma janela pequena por cima de tudo, com uma resposta a dar.
+func _perguntar(titulo: String, texto: String, sim: String, acao: Callable, nao := Callable()) -> void:
+	if _perguntando():
+		_recusar.call()
+	_convite = Control.new()
 	_convite.theme = RpgVisual.tema()
-	var area := RpgToque.area_segura(self)
-	_convite.position = Vector2(area.get_center().x - 200.0, area.position.y + 200.0)
+	_convite.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_convite)
-	var v := _coluna(_convite, 360)
-	v.add_child(RpgVisual.rotulo("DUELO", 22, RpgVisual.DESTAQUE))
-	v.add_child(RpgVisual.rotulo("%s te desafiou para um duelo %s." % [nome, "nivelado" if nivelado else "livre"], 16, RpgVisual.CLARO, true))
+	var sombra := ColorRect.new() # segura os cliques, para não acertar o que está atrás
+	sombra.color = Color(0.02, 0.03, 0.08, 0.45)
+	sombra.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_convite.add_child(sombra)
+	var meio := CenterContainer.new()
+	var area := RpgToque.area_segura(self)
+	meio.position = area.position
+	meio.size = area.size
+	_convite.add_child(meio)
+	var placa := PanelContainer.new()
+	meio.add_child(placa)
+	var v := _coluna(placa, 520)
+	v.add_child(RpgVisual.rotulo(titulo, 22, RpgVisual.DESTAQUE))
+	v.add_child(RpgVisual.rotulo(texto, 15, RpgVisual.CLARO, true))
 	var l := _linha(v)
 	campo.travado = true
-	var fim := func():
+	_recusar = func():
+		_fechar_pergunta()
+		if nao.is_valid():
+			nao.call()
+	l.add_child(RpgVisual.botao(sim, func(): _fechar_pergunta(); acao.call()))
+	l.add_child(RpgVisual.botao("Recusar" if nao.is_valid() else "Cancelar", func(): _recusar.call()))
+
+
+func _fechar_pergunta() -> void:
+	if is_instance_valid(_convite):
 		_convite.queue_free()
-		campo.travado = aba != ""
-	_recusar = fim
-	l.add_child(RpgVisual.botao("Aceitar", func(): fim.call(); campo.aceitar_duelo(de, nivelado)))
-	l.add_child(RpgVisual.botao("Recusar", fim))
+	campo.travado = aba != ""
 
 
 # ------------------------------------------------------------ acampamento
@@ -692,6 +888,8 @@ func _treinador() -> void:
 			campo.eu.encher()
 			campo.eu.position = RpgChao.ARENA + Vector2(0, 170)
 			campo.depois(0.6, func(): campo.pedir_eco.rpc_id(1, int(RpgFicha.d.nivel), q[0]))))
+	_corpo.add_child(RpgVisual.rotulo("Mudou de ideia sobre os seus atributos? A primeira vez é grátis, e antes do nível 10 também.", 15, RpgVisual.CLARO, true))
+	_botao_respec(_corpo)
 
 
 func _fogueira() -> void:

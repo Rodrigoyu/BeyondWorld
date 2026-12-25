@@ -497,8 +497,11 @@ func host() -> void:
 	c.segura_fixo.falar = false
 	ok(not outro.caido, "levantei o amigo")
 	var item: Dictionary = RpgFicha.d.itens[4]
-	c.dar_item(outro.id, item)
-	ok(RpgFicha.item(item.uid).is_empty(), "dei um item")
+	c.trocas.pedir(outro.id, item)
+	await ate(func(): return not c.trocas.atual.is_empty() and c.trocas.atual.minha.itens.size() == 1 and int(c.trocas.atual.versao) == 1, 6.0)
+	c.trocas.confirmar(true)
+	await ate(func(): return RpgFicha.item(item.uid).is_empty(), 6.0)
+	ok(RpgFicha.item(item.uid).is_empty(), "dei um item pela troca")
 	await esperar(0.5)
 	c.convidar(outro.id, true)
 	await ate(func(): return not c.duelo.is_empty(), 6.0)
@@ -574,6 +577,10 @@ func amigo() -> void:
 	var n: int = RpgFicha.d.itens.size()
 	await ate(func(): return not eu.caido, 14.0)
 	ok(not eu.caido and eu.position.x > 1200.0, "o amigo me levantou")
+	await ate(func(): return c.trocas._convite != "", 6.0)
+	c.trocas.responder(true)
+	await ate(func(): return not c.trocas.atual.is_empty() and c.trocas.atual.ok[1], 6.0)
+	c.trocas.confirmar(true)
 	await ate(func(): return RpgFicha.d.itens.size() > n, 5.0)
 	ok(RpgFicha.d.itens.size() == n + 1, "recebi o item")
 	var conv := []
@@ -1622,3 +1629,454 @@ func toca_texto(texto: String) -> void:
 			await esperar(0.1)
 			return
 	print("não achei o botão ", texto)
+
+
+# ------------------------------------------------------------ atributos, som e ícones
+
+func seis() -> void:
+	# redistribuir atributos
+	RpgFicha.d.nivel = 20
+	RpgFicha.d.ouro = 1000
+	RpgFicha.d.pontos = 3
+	RpgFicha.d.atr = {"FOR": 30, "AGI": 15, "DES": 10, "VIT": 40, "INT": 22, "SOR": 11}
+	ok(RpgFicha.custo_respec() == 0, "a primeira vez é grátis")
+	jogo.jogar_sozinho()
+	await esperar(0.2)
+	limpar_inimigos()
+	eu.encher()
+	var antes := eu.hp_max
+	c.duelo = {"n": 1, "times": [[1], [2]], "meu": 0, "espera": 9.0, "t": 0.0, "caidos": [], "levantados": [], "nomes": {1: "Eu", 2: "Outro"}}
+	ok(not c.redistribuir() and int(RpgFicha.d.pontos) == 3, "bloqueado durante o duelo")
+	c.duelo = {}
+	jogo.painel.abrir("treinador")
+	await esperar(0.1)
+	await _clicar("Redistribuir")
+	ok(jogo.painel._perguntando() and int(RpgFicha.d.pontos) == 3, "pede confirmação antes")
+	jogo.painel.voltar()
+	ok(not jogo.painel._perguntando() and jogo.painel.aba == "treinador" and int(RpgFicha.d.pontos) == 3, "cancelar não muda nada")
+	await _clicar("Redistribuir")
+	await _clicar("Redistribuir", jogo.painel._convite)
+	ok(int(RpgFicha.d.pontos) == 3 + 68 and RpgFicha.d.atr.values().all(func(v): return v == 10), "devolve exatamente os 68 pontos gastos", RpgFicha.d.pontos)
+	ok(int(RpgFicha.d.ouro) == 1000, "não cobrou a primeira vez")
+	ok(eu.hp_max < antes and eu.hp <= RpgFicha.hp_max() and eu.mp <= RpgFicha.mp_max() and eu.est <= RpgFicha.est_max(), "vida, mana e estamina nos novos limites")
+	ok(int(JSON.parse_string(FileAccess.get_file_as_string(RpgFicha.arquivo)).pontos) == 71, "já está salvo")
+	ok(RpgFicha.custo_respec() == 600, "a próxima custa 100 + nível x 25", RpgFicha.custo_respec())
+	RpgFicha.d.atr.FOR = 20
+	RpgFicha.d.ouro = 599
+	ok(not c.redistribuir(), "sem ouro não redistribui")
+	RpgFicha.d.ouro = 600
+	ok(c.redistribuir() and int(RpgFicha.d.ouro) == 0, "cobra o preço")
+	jogo.painel.fechar()
+	# ícones
+	var faltam := RpgRegras.SKILLS.keys().filter(func(s): return RpgVisual.icone_skill(s) == null or RpgVisual.icone_skill(s).get_size() != Vector2(24, 24))
+	ok(RpgRegras.SKILLS.size() == 25 and faltam.is_empty(), "25 ícones de habilidade", faltam)
+	ok(RpgVisual.icone_skill("nao_existe") == null, "sem arquivo, usa o desenho antigo")
+	# volumes
+	var i_sfx := AudioServer.get_bus_index("SFX")
+	var i_mus := AudioServer.get_bus_index("Musica")
+	ok(i_sfx > 0 and i_mus > 0 and AudioServer.get_bus_index("Ambiente") > 0, "canais de áudio criados")
+	var caixa := VBoxContainer.new()
+	add_child(caixa)
+	var barras := RpgVisual.volumes(caixa)
+	var db := AudioServer.get_bus_volume_db(i_sfx)
+	barras.vol_musica.value = 0
+	ok(AudioServer.is_bus_mute(i_mus) and AudioServer.get_bus_volume_db(i_sfx) == db, "cada barra mexe só no próprio canal")
+	barras.vol_musica.value = 70
+	ok(not AudioServer.is_bus_mute(i_mus), "a música volta")
+	caixa.queue_free()
+	Progresso.dados.som = false
+	Som.aplicar_volumes()
+	ok(AudioServer.is_bus_mute(0), "Som desligado cala tudo")
+	Progresso.dados.som = true
+	Som.aplicar_volumes()
+	# variação
+	var tons := {}
+	for i in 8:
+		Som._ultimo.clear()
+		Som.tocar("golpe")
+		tons[snappedf(Som._tocadores[Som._vez].pitch_scale, 0.001)] = true
+	ok(tons.size() > 4, "o golpe muda de tom", tons.keys())
+	# música por lugar e por chefe
+	for q in [[RpgChao.FOGUEIRA + Vector2(0, 90), "acampamento"], [Vector2(2000, 900), "floresta"], [Vector2(3600, 900), "mata"], [Vector2(5200, 900), "ruinas"], [Vector2(7200, 900), "morte"]]:
+		eu.position = q[0]
+		await esperar(0.35)
+		ok(Som.musica_atual() == q[1], "música: " + q[1], Som.musica_atual())
+	ok(Som._alvo.eco > 0.5 and Som._alvo.fogo == 0.0, "eco no Reino da Morte, sem fogueira")
+	eu.position = Vector2(RpgChao.RIO1 + 60, 500)
+	await esperar(0.35)
+	ok(Som._alvo.agua > 0.5, "água perto do rio", Som._alvo.agua)
+	eu.position = RpgChao.FOGUEIRA + Vector2(0, 60)
+	await esperar(0.35)
+	ok(Som._alvo.fogo > 0.5, "brasas perto da fogueira", Som._alvo.fogo)
+	eu.position = RpgChao.ARENA + Vector2(0, 170)
+	c.pedir_eco.rpc_id(1, 20, "kaelen")
+	await esperar(0.4)
+	ok(Som.musica_atual() == "kaelen", "música do chefe", Som.musica_atual())
+	limpar_inimigos()
+	await ate(func(): return Som._fazendo.is_empty() and Som._mus[Som._ativo].playing and Som._nomes[Som._ativo] == Som.musica_atual(), 25.0)
+	ok(Som._mus[Som._ativo].playing and Som._nomes[Som._ativo] == Som.musica_atual(), "a música gerada está tocando", Som._nomes)
+	await ate(func(): return Som._forca[1 - Som._ativo] == 0.0 and Som._forca[Som._ativo] == 1.0, 5.0)
+	ok(Som._forca[Som._ativo] == 1.0 and Som._nomes[1 - Som._ativo] == "", "a anterior sumiu aos poucos")
+	Som.notification(NOTIFICATION_APPLICATION_PAUSED)
+	ok(Som._mus[Som._ativo].stream_paused, "minimizar pausa a música")
+	Som.notification(NOTIFICATION_APPLICATION_RESUMED)
+	ok(not Som._mus[Som._ativo].stream_paused, "e voltar continua")
+
+
+func _clicar(texto: String, onde: Node = null) -> void:
+	for b: Button in (onde if onde else jogo.painel._corpo).find_children("*", "Button", true, false):
+		if b.text.begins_with(texto):
+			b.pressed.emit()
+			await esperar(0.05)
+			return
+	print("não achei o botão ", texto)
+
+
+## Gera cada música e som de fundo: mede o tempo e o volume, e grava em .wav para ouvir.
+func ouvir() -> void:
+	for nome in Som.TRILHAS.keys() + Som.AMBIENTES:
+		var t := Time.get_ticks_msec()
+		var b: PackedFloat32Array = Som.compor(Som.TRILHAS[nome]) if Som.TRILHAS.has(nome) else Som.criar_ambiente(nome)
+		t = Time.get_ticks_msec() - t
+		var pico := 0.0
+		var soma := 0.0
+		for v in b:
+			pico = maxf(pico, absf(v))
+			soma += v * v
+		ok(pico < 1.0 and pico > 0.05, nome, "%.1fs, pico %.2f, média %.3f, emenda %.3f, gerado em %d ms" % [b.size() / float(Som.TAXA_FUNDO), pico, sqrt(soma / b.size()), absf(b[0] - b[-1]), t])
+		Som._wav(b, Som.TAXA_FUNDO, false).save_to_wav("user://som_%s.wav" % nome)
+
+
+# ------------------------------------------------------------ troca (rodar trocar_a e trocar_b juntos)
+
+func _tem(uid: String) -> bool:
+	return not RpgFicha.item(uid).is_empty()
+
+
+func trocar_a() -> void:
+	RpgFicha.d.nome = "Host"
+	RpgFicha.d.ouro = 100
+	jogo.hospedar()
+	limpar_host()
+	await ate(func(): return c.jogadores.size() == 2, 20.0)
+	var id: int = c.jogadores.keys().filter(func(k): return k != 1)[0]
+	var t := c.trocas
+	var solto: Dictionary = RpgFicha.d.itens[3]
+	t.pedir(id)
+	await ate(func(): return not t.ocupado(id), 6.0)
+	ok(t.atual.is_empty() and not t.ocupado(id), "o amigo recusou o convite")
+	t.pedir(id, solto)
+	await ate(func(): return not t.atual.is_empty() and t.atual.versao >= 1, 6.0)
+	ok(jogo.painel.aba == "troca" and t.atual.minha.itens.size() == 1, "a janela abriu com o item arrastado")
+	t.por_ou_tirar(RpgFicha.arma(0))
+	ok(t.atual.minha.itens.size() == 1, "item em uso não entra")
+	RpgFicha.d.itens[4].trancado = true
+	t.por_ou_tirar(RpgFicha.d.itens[4])
+	ok(t.atual.minha.itens.size() == 1, "item trancado não entra")
+	RpgFicha.d.itens[4].erase("trancado")
+	t.por_ouro(999)
+	ok(int(t.atual.minha.ouro) == 100, "não oferece mais ouro do que tem", t.atual.minha.ouro)
+	t.por_ouro(30)
+	await ate(func(): return t.atual.dele.itens.size() == 1, 6.0)
+	ok(t.atual.dele.itens.size() == 1, "vejo a oferta do amigo na hora")
+	t.confirmar(true)
+	ok(t.atual.ok == [true, false], "confirmei", t.atual.ok)
+	await ate(func(): return int(t.atual.dele.ouro) == 5, 6.0)
+	ok(t.atual.ok == [false, false], "ele mudou a oferta: a minha confirmação caiu", t.atual.ok)
+	var velha: int = t.atual.versao
+	t.confirmar_troca.rpc_id(1, t.atual.n, velha - 1, true)
+	ok(t.atual.ok == [false, false], "confirmar uma versão antiga não vale")
+	var dele: Dictionary = t.atual.dele.itens[0]
+	t.confirmar(true)
+	await ate(func(): return t.atual.is_empty(), 8.0)
+	ok(not _tem(solto.uid) and _tem(dele.uid) and int(RpgFicha.d.ouro) == 75, "troca concluída: item e ouro certos", RpgFicha.d.ouro)
+	ok(jogo.painel.aba == "" and not c.travado, "a janela fechou")
+	var salvo: String = FileAccess.get_file_as_string(RpgFicha.arquivo)
+	ok(salvo.contains(dele.uid) and not salvo.contains(solto.uid), "já está salvo")
+	# o amigo cancela
+	var outro: Dictionary = RpgFicha.d.itens[3]
+	var n: int = RpgFicha.d.itens.size()
+	await esperar(0.5)
+	t.pedir(id, outro)
+	await ate(func(): return not t.atual.is_empty() and t.atual.versao >= 1, 6.0)
+	t.confirmar(true)
+	await ate(func(): return t.atual.is_empty(), 6.0)
+	ok(_tem(outro.uid) and RpgFicha.d.itens.size() == n and jogo.painel.aba == "", "cancelar não muda nada")
+	# o amigo cai no meio da conclusão, duas vezes: a primeira não vale, a segunda sim
+	for valeu in [false, true]:
+		await esperar(0.5)
+		id = c.jogadores.keys().filter(func(k): return k != 1)[0]
+		t.pedir(id, outro)
+		await ate(func(): return not t.atual.is_empty() and t.atual.versao >= 1 and t.atual.dele.itens.size() == 1, 8.0)
+		var num: String = t.atual.n
+		t.confirmar(true)
+		await ate(func(): return c.jogadores.size() == 1, 10.0)
+		await esperar(0.1)
+		ok(t.atual.is_empty() and _tem(outro.uid) and RpgFicha.d.troca.is_empty(), "ele caiu: fiquei com o meu item")
+		if valeu:
+			RpgFicha.d.trocas.append(num) # como se o host já tivesse concluído quando ele caiu
+		await ate(func(): return c.jogadores.size() == 2, 15.0)
+	await ate(func(): return c.jogadores.size() == 1, 10.0)
+
+
+func trocar_b() -> void:
+	RpgFicha.d.nome = "Amigo"
+	RpgFicha.d.ouro = 50
+	for it in RpgFicha.d.itens: # no teste os dois sorteiam os mesmos números
+		var novo := "b_" + str(it.uid)
+		for i in 3:
+			if RpgFicha.d.loadout[i] == it.uid:
+				RpgFicha.d.loadout[i] = novo
+		for k in RpgFicha.d.equip:
+			if RpgFicha.d.equip[k] == it.uid:
+				RpgFicha.d.equip[k] = novo
+		it.uid = novo
+	await esperar(1.5)
+	jogo.entrar("127.0.0.1")
+	await ate(func(): return jogo.campo != null and jogo.campo.eu != null, 15.0)
+	var t := c.trocas
+	await ate(func(): return t._convite != "", 8.0)
+	ok(jogo.painel._perguntando(), "recebi o convite de troca")
+	jogo.painel.voltar()
+	ok(t._convite == "", "Voltar recusa")
+	await ate(func(): return t._convite != "", 8.0)
+	await _clicar("Aceitar", jogo.painel._convite)
+	await ate(func(): return not t.atual.is_empty() and int(t.atual.dele.ouro) == 30, 8.0)
+	ok(jogo.painel.aba == "troca" and t.atual.dele.itens.size() == 1, "vejo a oferta do host")
+	var recebo: Dictionary = t.atual.dele.itens[0]
+	var meu: Dictionary = RpgFicha.d.itens[3]
+	t.por_ou_tirar(meu)
+	await ate(func(): return t.atual.ok[1], 8.0)
+	t.por_ouro(5)
+	await ate(func(): return t.atual.ok[1] and int(t.atual.minha.ouro) == 5, 8.0)
+	ok(not t.atual.ok[0] and int(t.atual.minha.ouro) == 5, "o host confirmou de novo a oferta nova")
+	await _clicar("Confirmar")
+	await ate(func(): return t.atual.is_empty(), 8.0)
+	ok(_tem(recebo.uid) and not _tem(meu.uid) and int(RpgFicha.d.ouro) == 75, "recebi o item e o ouro", RpgFicha.d.ouro)
+	ok(RpgFicha.d.troca.is_empty(), "nada ficou na reserva")
+	await ate(func(): return t._convite != "", 8.0)
+	await _clicar("Aceitar", jogo.painel._convite)
+	await ate(func(): return not t.atual.is_empty() and t.atual.ok[1], 8.0)
+	jogo.painel.fechar() # Esc, Tab, Voltar e Fechar passam por aqui
+	await ate(func(): return t.atual.is_empty(), 5.0)
+	ok(t.atual.is_empty(), "fechar a janela cancela a troca")
+	meu = RpgFicha.d.itens[2 if not RpgFicha.equipado(RpgFicha.d.itens[2].uid) else 3]
+	if RpgFicha.equipado(meu.uid):
+		meu = RpgFicha.d.itens.filter(func(i): return RpgFicha.pode_descartar(i))[0]
+	for valeu in [false, true]:
+		meu = RpgFicha.item(meu.uid)
+		await ate(func(): return t._convite != "", 10.0)
+		await _clicar("Aceitar", jogo.painel._convite)
+		await ate(func(): return not t.atual.is_empty() and t.atual.dele.itens.size() == 1, 8.0)
+		t.por_ou_tirar(meu)
+		await ate(func(): return t.atual.ok[1], 8.0)
+		recebo = t.atual.dele.itens[0]
+		ok(t._reservar() == "" and not _tem(meu.uid), "meu item foi para a reserva")
+		Rede.sair() # caiu antes de saber o resultado
+		jogo.mostrar_menu("")
+		RpgFicha.carregar() # como abrir o jogo de novo
+		ok(RpgFicha.d.troca.get("dou", []).size() == 1, "a reserva está salva no aparelho")
+		await esperar(0.8)
+		jogo.entrar("127.0.0.1")
+		await ate(func(): return jogo.campo != null and jogo.campo.eu != null and RpgFicha.d.troca.is_empty(), 15.0)
+		t = c.trocas
+		if valeu:
+			ok(not _tem(meu.uid) and _tem(recebo.uid), "a troca valia: recebi o item ao voltar")
+		else:
+			ok(_tem(meu.uid) and not _tem(recebo.uid), "a troca não valia: meu item voltou")
+	await esperar(0.5)
+	Rede.sair()
+
+
+# ------------------------------------------------------------ duelo em times (rodar time1, time2, time3 e time4 juntos)
+
+func time1() -> void: await _time(1)
+func time2() -> void: await _time(2)
+func time3() -> void: await _time(3)
+func time4() -> void: await _time(4)
+
+
+func _j(n: int) -> RpgJogador:
+	for j: RpgJogador in c.jogadores.values():
+		if (RpgFicha.d.nome if j == eu else j.nome) == "J%d" % n:
+			return j
+	return null
+
+
+func _comecou(n: int) -> bool:
+	return c.duelo.get("n", 0) >= n and c.duelo.espera <= 0.0
+
+
+func _time(eu_sou: int) -> void:
+	RpgFicha.d.nome = "J%d" % eu_sou
+	RpgFicha.d.ouro = 321
+	if eu_sou == 1:
+		jogo.hospedar()
+		limpar_host()
+	else:
+		await esperar(1.0 + eu_sou * 0.3)
+		jogo.entrar("127.0.0.1")
+		await ate(func(): return jogo.campo != null and jogo.campo.eu != null, 15.0)
+	var convites := [0]
+	c.convite.connect(func(_a, _b, _c): convites[0] += 1)
+	await ate(func(): return c.jogadores.size() == 4, 20.0)
+	ok(c.jogadores.size() == 4, "quatro no mundo")
+	await esperar(0.5)
+	eu.hp = 200.0
+	eu.fora_combate = -99.0
+	var times := []
+	if eu_sou == 1:
+		times = [[_j(1).id, _j(2).id], [_j(3).id, _j(4).id]]
+		c.duelos.pedir([[_j(1).id, _j(1).id], [_j(3).id]], true)
+		ok(c.duelos._proposta.is_empty(), "time repetido não vale")
+		c.duelos.pedir(times, true)
+		await ate(func(): return c.duelos._proposta.is_empty(), 6.0)
+		ok(c.duelo.is_empty(), "um recusou: não tem duelo")
+		await esperar(0.3)
+		jogo.painel.abrir("grupo") # agora pela tela
+		await esperar(0.1)
+		var iguais: bool = jogo.painel._times.values().count(0) == 2 and jogo.painel._times.values().count(1) == 2
+		ok(iguais, "a aba Grupo já separa 2 contra 2", jogo.painel._times)
+		for k in 4:
+			jogo.painel._times[_j(k + 1).id] = 0 if k < 2 else 1
+		jogo.painel.refazer()
+		await _clicar("2 contra 2 nivelado")
+	else:
+		await ate(func(): return convites[0] == 1, 8.0)
+		ok(convites[0] == 1 and c.texto_times().contains("Time A: "), "convite mostra os times", c.texto_times().replace("\n", " | "))
+		if eu_sou == 4:
+			jogo.painel.voltar()
+		await ate(func(): return convites[0] == 2, 8.0)
+		await _clicar("Aceitar", jogo.painel._convite)
+	await ate(func(): return not c.duelo.is_empty(), 10.0)
+	ok(not c.duelo.is_empty() and eu.hp == 1350.0 and c.rivais().is_empty(), "duelo nivelado, com contagem antes de valer")
+	await ate(func(): return _comecou(1), 6.0)
+	await esperar(0.3)
+	var parceiro := _j([0, 2, 1, 4, 3][eu_sou])
+	ok(c.rivais().size() == 2 and c.aliado(parceiro.id) and not c.eh_rival(parceiro.id), "dois rivais e um parceiro")
+	ok(eu.position.distance_to(parceiro.position) > 80.0 and (eu.position.x < RpgChao.ARENA.x) == (eu_sou < 3), "cada time do seu lado, sem nascer um sobre o outro")
+	var perto_de := {"forma": "circulo", "p": parceiro.position, "d": Vector2.RIGHT, "r": 30.0}
+	ok(not parceiro in c.alvos(perto_de), "não acerto o parceiro")
+	var golpe := func(quem: RpgJogador, dano: float):
+		c.mandar_golpe(quem, {"dano": dano / RpgRegras.DUELO_MULT, "pos": 0.0, "crit": false, "skill": ""})
+	if eu_sou == 2: # tenta machucar o parceiro direto pela rede
+		golpe.call(parceiro, 9999.0)
+	await esperar(0.3)
+	if eu_sou == 1:
+		ok(eu.hp == 1350.0, "fogo amigo desligado", eu.hp)
+		golpe.call(_j(3), 99999.0)
+	await ate(func(): return not c.duelo.is_empty() and _j(3).id in c.duelo.caidos, 5.0)
+	ok(_j(3).id in c.duelo.caidos and not c.duelo.is_empty(), "J3 caiu e a luta continua")
+	if eu_sou == 1:
+		ok(not c.duelos.posso_levantar(_j(3).id), "rival não levanta rival")
+	if eu_sou == 4:
+		eu.position = _j(3).position + Vector2(30, 0)
+		c.segura_fixo.falar = true
+	await ate(func(): return not c.duelo.is_empty() and c.duelo.caidos.is_empty(), 7.0)
+	c.segura_fixo.falar = false
+	ok(c.duelo.caidos.is_empty() and _j(3).id in c.duelo.levantados, "o parceiro levantou J3")
+	await esperar(0.4)
+	if eu_sou == 3:
+		ok(not eu.caido and absf(eu.hp - 540.0) < 45.0, "voltei com 40% da vida", roundi(eu.hp))
+	await esperar(1.4) # passa a proteção de quem levantou
+	if eu_sou == 1:
+		golpe.call(_j(3), 99999.0)
+	await ate(func(): return not c.duelo.is_empty() and _j(3).id in c.duelo.caidos, 5.0)
+	if eu_sou == 4:
+		ok(not c.duelos.posso_levantar(_j(3).id), "só dá para levantar uma vez")
+	await esperar(0.5)
+	if eu_sou == 2:
+		golpe.call(_j(4), 99999.0)
+	await ate(func(): return c.duelo.is_empty(), 6.0)
+	var r := c.duelos.resumo
+	ok(c.duelo.is_empty() and r.get("venc", -9) == 0 and r.titulo == ("VITÓRIA" if eu_sou < 3 else "DERROTA"), "o time A venceu", r.get("texto", ""))
+	ok(r.dano.get(_j(1).id, 0.0) > 1000.0 and r.dano.get(_j(2).id, 0.0) > 1000.0, "o resumo conta o dano", r.dano.values().map(func(v): return roundi(v)))
+	ok(not eu.caido and absf(eu.hp - 200.0) < 1.0 and int(RpgFicha.d.ouro) == 321 and not RpgFicha.nivelado, "a vida de antes voltou, e ninguém perdeu nada", roundi(eu.hp))
+	# segunda luta: J4 perde a conexão no meio
+	await esperar(0.5)
+	if eu_sou == 1:
+		c.duelos.pedir(times, false)
+	else:
+		await ate(func(): return convites[0] == 3, 8.0)
+		await _clicar("Aceitar", jogo.painel._convite)
+	await ate(func(): return _comecou(3), 10.0)
+	ok(_comecou(3), "segunda luta, livre")
+	if eu_sou == 4:
+		await esperar(0.3)
+		Rede.sair()
+		jogo.mostrar_menu("")
+		ok(not RpgFicha.nivelado and RpgFicha.d.itens.size() > 5, "saí da luta sem perder nada")
+		return
+	await ate(func(): return c.jogadores.size() == 3, 6.0)
+	await esperar(0.3)
+	ok(not c.duelo.is_empty() and c.duelo.caidos.size() == 1, "J4 saiu e a luta continua 2 contra 1")
+	if eu_sou == 3:
+		c.duelos.desistir()
+	await ate(func(): return c.duelo.is_empty(), 6.0)
+	ok(c.duelo.is_empty() and c.duelos.resumo.texto.contains("J4 saiu") and c.duelistas.is_empty(), "desistir encerra", c.duelos.resumo.get("texto", ""))
+	await esperar(0.5 if eu_sou > 1 else 1.5)
+	Rede.sair()
+
+
+# ------------------------------------------------------------ fotos das telas novas (com janela)
+
+func fotos_seis() -> void:
+	await _fotos_seis("p")
+
+
+func dedos_seis() -> void:
+	await _fotos_seis("t")
+
+
+func _fotos_seis(x: String) -> void:
+	forte(30)
+	RpgFicha.d.ouro = 2500
+	jogo.tela._abrir_janela("OPÇÕES", "", true)
+	await esperar(0.3)
+	await foto(x + "_inicial")
+	jogo.jogar_sozinho()
+	await esperar(0.3)
+	limpar_inimigos()
+	for i in 3:
+		var j := c._criar_jogador(50 + i, false, ["Mariana", "Pedro", "Lucas"][i], ["lanceira", "cavaleira", "bruto"][i])
+		j.hp_max = 1350.0
+		j.hp = [900.0, 1200.0, 0.0][i]
+		j.position = RpgChao.ARENA + [Vector2(-150, 60), Vector2(150, -60), Vector2(150, 60)][i]
+		j.destino = j.position
+	eu.position = RpgChao.ARENA + Vector2(-150, -60)
+	var p := jogo.painel
+	var livre := get_viewport().get_visible_rect().grow(1)
+	for a in ["personagem", "habilidades", "opcoes", "grupo", "treinador", "mochila"]:
+		p.abrir(a)
+		await esperar(0.15)
+		ok(livre.encloses(p._janela.get_global_rect()), a + " cabe na tela", p._janela.get_global_rect())
+		await foto("%s_%s" % [x, a])
+	p.abrir("treinador")
+	RpgFicha.d.respecs = 1
+	p.refazer()
+	await _clicar("Redistribuir")
+	await esperar(0.1)
+	await foto(x + "_pergunta")
+	p.voltar()
+	p.fechar()
+	c.trocas.troca_abriu("x", "Mariana")
+	var livres: Array = RpgFicha.d.itens.filter(func(i): return RpgFicha.pode_descartar(i))
+	c.trocas.troca_estado("x", 3, {"itens": livres.slice(0, 2).map(RpgTrocas._limpo), "ouro": 150},
+		{"itens": [RpgRegras.nova_arma("espada", "cristal", "nucleo_furia", "couro"), RpgRegras.nova_armadura("peito", "pesada", 20, 3)], "ouro": 40}, [false, true])
+	p._ver = c.trocas.atual.dele.itens[0]
+	p.refazer()
+	await esperar(0.15)
+	ok(livre.encloses(p._janela.get_global_rect()), "troca cabe na tela", p._janela.get_global_rect())
+	await foto(x + "_troca")
+	c.trocas._acabou("x")
+	ok(p.aba == "", "a janela de troca fecha sozinha")
+	c.jogadores[52].caido = true
+	c.duelistas = {1: 0, 50: 0, 51: 1, 52: 1}
+	c.duelo = {"n": 9, "times": [[1, 50], [51, 52]], "meu": 0, "nivelado": true, "espera": 0.0, "t": 47.0, "caidos": [52], "levantados": [52], "antes": [100.0, 50.0, 50.0], "nomes": {1: "Rodrigo", 50: "Mariana", 51: "Pedro", 52: "Lucas"}}
+	c.faixa[1] = 0.0
+	await esperar(0.5)
+	await foto(x + "_duelo")
+	c.duelos._atual = {"n": 9, "times": c.duelo.times, "nomes": c.duelo.nomes}
+	c.duelos.duelo_acabou(9, 0, 83.0, {1: 1840.0, 50: 1204.0, 51: 990.0, 52: 655.0}, {1: 4.0, 51: 2.0}, "")
+	await esperar(0.5)
+	await foto(x + "_resumo")

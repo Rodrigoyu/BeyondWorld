@@ -83,6 +83,57 @@ static func miudo(texto: String, acao: Callable, desligado := false, escolhido :
 	return b
 
 
+## Barras de volume, iguais na tela inicial e no menu da partida. A altura toda da linha aceita o toque.
+static func volumes(pai: Node) -> Dictionary:
+	var barras := {}
+	for k: String in Som.CANAIS:
+		var l := HBoxContainer.new()
+		l.add_theme_constant_override("separation", 12)
+		pai.add_child(l)
+		var n := rotulo(Som.CANAIS[k][1], 16)
+		n.custom_minimum_size.x = 170
+		l.add_child(n)
+		var s := HSlider.new()
+		s.step = 5
+		s.value = int(Progresso.dados[k])
+		s.custom_minimum_size = Vector2(230, 48 if RpgToque.ativo() else 36)
+		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		for q in [["slider", "141c30", 1.0], ["grabber_area", "00b8d4", 1.0], ["grabber_area_highlight", "5fe3f5", 1.0]]:
+			var cx := StyleBoxFlat.new()
+			cx.bg_color = Color(q[1])
+			cx.border_color = Color("0a0c14")
+			cx.set_border_width_all(3)
+			cx.content_margin_top = 7
+			cx.content_margin_bottom = 7
+			s.add_theme_stylebox_override(q[0], cx)
+		for q in ["grabber", "grabber_highlight", "grabber_disabled"]:
+			s.add_theme_icon_override(q, _abrir("res://assets/interface/puxador.png"))
+		l.add_child(s)
+		var v := rotulo("%d%%" % int(s.value), 16, DESTAQUE)
+		v.custom_minimum_size.x = 66
+		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		l.add_child(v)
+		s.value_changed.connect(func(x: float):
+			Progresso.dados[k] = int(x)
+			v.text = "%d%%" % int(x)
+			Som.aplicar_volumes())
+		s.drag_ended.connect(func(_m):
+			Progresso.salvar()
+			if k in ["vol_geral", "vol_efeitos"]:
+				Som.tocar("moeda"))
+		barras[k] = s
+	return barras
+
+
+## Ícone em pixel art de uma habilidade, ou null se o arquivo faltar.
+static func icone_skill(sid: String) -> Texture2D:
+	var arq := "res://assets/interface/skills/%s.png" % sid
+	if not _mem.has(arq):
+		_mem[arq] = load(arq) if ResourceLoader.exists(arq) else null
+	return _mem[arq]
+
+
 static func imagem(textura: Texture2D, tam: float, pixel := false) -> TextureRect:
 	var i := TextureRect.new()
 	i.texture = textura

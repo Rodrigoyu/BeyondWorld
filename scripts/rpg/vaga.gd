@@ -1,7 +1,8 @@
 class_name RpgVaga
 extends Control
 ## Um quadradinho que guarda um item. Arraste de uma vaga para outra, com o mouse ou com o dedo.
-## lugar: mochila, arma, equip, pocao, lixo, desmontar ou amigo. chave: o número ou nome da vaga.
+## lugar: mochila, arma, equip, pocao, lixo, desmontar, amigo ou troca. chave: o número ou nome da vaga.
+## Na janela de troca não se arrasta: um toque põe ou tira o item da oferta.
 
 signal tocou(vaga: RpgVaga)
 
@@ -38,7 +39,7 @@ func _gui_input(ev: InputEvent) -> void:
 
 
 func _get_drag_data(_p: Vector2) -> Variant:
-	if item.is_empty():
+	if item.is_empty() or lugar == "troca":
 		return null
 	_saindo = true
 	var base := Control.new()

@@ -11,12 +11,13 @@ config_version=5
 [application]
 
 config/name="BeyondWorld"
-config/quit_on_go_back=false
+run/main_scene="res://cenas/jogo.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/rpgLabirintos"
-run/main_scene="res://cenas/jogo.tscn"
+config/quit_on_go_back=false
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://icon.svg"
+config/windows_native_icon="res://assets/icones/app/beyondworld.ico"
 
 [autoload]
 

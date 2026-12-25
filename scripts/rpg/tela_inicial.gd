@@ -28,6 +28,7 @@ const CREDITOS := "Mundo e personagens: Pixel Crawler, de Anokolisa\nMonstros, i
 @onready var _centro: Control = $Centro
 @onready var _rodape: Control = $Rodape
 
+var _volumes := {}
 var _cartas := {} ## id do personagem -> botão
 var _volta: Control ## quem tinha o foco antes de abrir a janela
 
@@ -50,6 +51,7 @@ func _ready() -> void:
 	_tela_cheia.pressed.connect(_trocar_tela)
 	_fechar.pressed.connect(_fechar_janela)
 	_toque.pressed.connect(_trocar_toque)
+	_volumes = RpgVisual.volumes(%Volumes)
 	RpgVisual._letra(%DicaRede, 14)
 	for b: Button in find_children("*", "Button", true, false):
 		_animar(b)
@@ -169,6 +171,7 @@ func _abrir_janela(titulo: String, texto: String, opcoes: bool) -> void:
 	_janela_texto.text = texto
 	_janela_texto.visible = texto != ""
 	_som.visible = opcoes
+	%Volumes.visible = opcoes
 	_tela_cheia.visible = opcoes and not RpgToque.celular() # no celular já é sempre cheia
 	_toque.visible = opcoes
 	_escrever_opcoes()
@@ -179,6 +182,7 @@ func _abrir_janela(titulo: String, texto: String, opcoes: bool) -> void:
 
 func _fechar_janela() -> void:
 	_janela.hide()
+	Progresso.salvar()
 	if is_instance_valid(_volta):
 		_volta.grab_focus()
 
@@ -191,6 +195,7 @@ func _escrever_opcoes() -> void:
 
 func _trocar_som() -> void:
 	Progresso.dados.som = not Progresso.dados.som
+	Som.aplicar_volumes()
 	Progresso.salvar()
 	_escrever_opcoes()
 
@@ -274,7 +279,11 @@ func _ligar_foco() -> void:
 	# com a janela aberta, o foco não escapa para trás dela
 	_vizinhos(_som, _tela_cheia)
 	_vizinhos(_tela_cheia, _toque)
-	_vizinhos(_toque, _fechar)
+	var antes: Control = _toque
+	for s: Control in _volumes.values(): # as setas para os lados mudam o volume
+		_vizinhos(antes, s)
+		antes = s
+	_vizinhos(antes, _fechar)
 	_som.focus_neighbor_top = NodePath(".")
 	for b: Control in [_som, _tela_cheia, _toque, _fechar]:
 		b.focus_neighbor_left = NodePath(".")

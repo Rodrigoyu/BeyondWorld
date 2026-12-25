@@ -131,7 +131,7 @@ func _desenhar() -> void:
 	_peca("destaque", Rect2(16, 12, 76, 34), _alfa)
 	_txt(Vector2(16, 36), "Nv.%d" % int(d.nivel), 16, Color(RpgVisual.CLARO, _alfa), 76, true)
 	_txt(Vector2(102, 36), d.nome, 17, Color(RpgVisual.CLARO, _alfa), 230)
-	if int(d.pontos) > 0 and _achar_chefe() == null:
+	if int(d.pontos) > 0 and campo.chefe_perto() == null:
 		_icone("mais", Rect2(346, 18, 22, 22), Color("ffd76a"))
 		_txt(Vector2(372, 35), RpgToque.dica("%d pontos (Tab)", "%d pontos") % int(d.pontos), 14, Color("ffd76a"))
 	var v: float = e.hp / maxf(e.hp_max, 1.0)
@@ -146,16 +146,20 @@ func _desenhar() -> void:
 		_barra(Rect2(28, 121, 302, 5), e.postura / 100.0, Color("ffb03c"))
 	var y := 142.0
 	for j: RpgJogador in campo.jogadores.values():
-		if j != e:
+		if j != e and campo.duelo.is_empty(): # no duelo, todos aparecem no placar
 			_peca("placa", Rect2(16, y, 190, 40), 0.9 * _alfa)
 			_txt(Vector2(26, y + 18), j.nome + ("  CAIU!" if j.caido else ""), 13, Color("ff8a7a") if j.caido else Color.WHITE)
 			_barra(Rect2(26, y + 25, 170, 7), j.hp / maxf(j.hp_max, 1.0), Color("5fd66a"))
 			y += 44.0
 	_relogio(tela)
-	_chefe(tela)
+	if campo.duelo.is_empty():
+		_chefe(tela)
+	else:
+		_placar(tela)
+	_resumo(tela)
 	_mapa(tela, e)
 	# recados
-	var ry := 190.0
+	var ry: float = 190.0 if campo.duelos.resumo.is_empty() else 306.0 + 24.0 * campo.duelos.resumo.nomes.size() # embaixo do resumo
 	for r in campo.recados:
 		_txt(Vector2(0, ry), r[0], 17, Color(r[1], minf(1.0, r[2])), tela.x, true)
 		ry += 24.0
@@ -176,11 +180,56 @@ func _desenhar() -> void:
 	if e.caido:
 		_c.draw_rect(Rect2(-_c.position, _c.get_viewport_rect().size), Color(0.25, 0.0, 0.05, 0.35))
 		_txt(Vector2(0, tela.y * 0.45), "VOCÊ CAIU", 42, Color("ff8a7a"), tela.x, true)
-		_txt(Vector2(0, tela.y * 0.45 + 36), "Voltando ao acampamento..." if campo.jogadores.size() == 1 else RpgToque.dica("Um amigo pode levantar você segurando G", "Um amigo pode levantar você"), 17, Color.WHITE, tela.x, true)
+		_txt(Vector2(0, tela.y * 0.45 + 36), campo.duelos.texto_caido() if not campo.duelo.is_empty() else "Voltando ao acampamento..." if campo.jogadores.size() == 1 else RpgToque.dica("Um amigo pode levantar você segurando G", "Um amigo pode levantar você"), 17, Color.WHITE, tela.x, true)
 	if not campo.duelo.is_empty() and campo.duelo.espera > 0.0:
 		_txt(Vector2(0, tela.y * 0.45), "Prepare-se...", 30, Color("ffd76a"), tela.x, true)
 	if not campo.travado and not no_toque:
 		_c.draw_arc(_c.get_local_mouse_position(), 7.0, 0, TAU, 20, Color(1, 1, 1, 0.8), 1.5)
+
+
+## Os dois times, com a vida de cada um. O meu fica sempre em azul.
+func _placar(tela: Vector2) -> void:
+	var d := campo.duelo
+	var a := _alfa
+	_alfa = 1.0
+	for t in 2:
+		var ids: Array = d.times[t]
+		var meu: bool = t == int(d.meu)
+		var x := tela.x / 2.0 + (-292.0 if t == 0 else 42.0)
+		_peca("placa", Rect2(x, 12, 250, 10 + 38 * ids.size()), 0.92)
+		for i in ids.size():
+			var id: int = ids[i]
+			var j: RpgJogador = campo.jogadores.get(id)
+			var fora: bool = j == null or id in d.caidos
+			var y := 30.0 + i * 38.0
+			_txt(Vector2(x + 12, y), str(d.nomes[id]) + ("  saiu" if j == null else ("  caiu" if fora else "")), 14, Color("8a93b0") if fora else (Color("9fdcff") if meu else Color("ffa79a")))
+			_barra(Rect2(x + 12, y + 7, 226, 8), 0.0 if fora else j.hp / maxf(j.hp_max, 1.0), Color("4aa8ff") if meu else Color("f0503c"))
+	var s := int(d.t)
+	_txt(Vector2(tela.x / 2.0 - 42, 40), "%d:%02d" % [s / 60, s % 60], 16, RpgVisual.OURO, 84, true)
+	_alfa = a
+
+
+## Quem venceu, em quanto tempo, e o que cada um fez.
+func _resumo(tela: Vector2) -> void:
+	var r := campo.duelos.resumo
+	if r.is_empty():
+		return
+	var a := minf(1.0, float(r.mostra))
+	var ids: Array = r.times[0] + r.times[1]
+	var l := 470.0
+	var p := Vector2((tela.x - l) / 2.0, 172)
+	_peca("placa", Rect2(p + Vector2(0, 28), Vector2(l, 66 + 24 * ids.size())), 0.95 * a)
+	_peca("topo", Rect2(p, Vector2(l, 38)), a)
+	_txt(p + Vector2(0, 27), r.titulo, 18, Color(RpgVisual.OURO, a), l, true)
+	_txt(p + Vector2(18, 60), r.texto, 14, Color(RpgVisual.CLARO, a))
+	_txt(p + Vector2(300, 82), "Dano", 13, Color(RpgVisual.APAGADO, a), 70, true)
+	_txt(p + Vector2(380, 82), "Parries", 13, Color(RpgVisual.APAGADO, a), 70, true)
+	for i in ids.size():
+		var y := 104.0 + i * 22.0
+		var cor := Color("9fdcff") if ids[i] in r.times[r.meu] else Color("ffa79a")
+		_txt(p + Vector2(18, y), str(r.nomes[ids[i]]), 14, Color(cor, a))
+		_txt(p + Vector2(300, y), str(roundi(r.dano.get(ids[i], 0.0))), 14, Color(RpgVisual.CLARO, a), 70, true)
+		_txt(p + Vector2(380, y), str(int(r.parries.get(ids[i], 0))), 14, Color(RpgVisual.CLARO, a), 70, true)
 
 
 func _relogio(tela: Vector2) -> void:
@@ -190,16 +239,8 @@ func _relogio(tela: Vector2) -> void:
 	_txt(Vector2(tela.x - 150, 178), "%02d:%02d" % [h / 60, h % 60], 16, Color(RpgVisual.CLARO if noite else RpgVisual.OURO, _alfa), 90, true)
 
 
-func _achar_chefe() -> RpgInimigo:
-	var alvo: RpgInimigo = null
-	for i: RpgInimigo in campo.inimigos.values():
-		if i.chefe() and i.position.distance_to(campo.eu.position) < 1000.0 and (i.hp < i.hp_max or i.position.distance_to(campo.eu.position) < 600.0):
-			alvo = i
-	return alvo
-
-
 func _chefe(tela: Vector2) -> void:
-	var alvo := _achar_chefe()
+	var alvo := campo.chefe_perto()
 	if alvo == null:
 		return
 	var l := minf(560.0, tela.x * 0.45)
@@ -261,7 +302,7 @@ func _skills(tela: Vector2, e: RpgJogador) -> void:
 			_peca("vaga", r, 0.9 * _alfa)
 			if brilha and cd <= 0.0:
 				_em.draw_rect(r.grow(1), Color("35e0ff").lerp(Color.WHITE, 0.5 + 0.5 * sin(_t * 18.0)), false, 3.0)
-			_icone_skill(r.get_center(), s, Color(1, 1, 1, _alfa) if cd <= 0.0 else Color(0.5, 0.55, 0.65, _alfa))
+			_icone_skill(r.get_center(), s, Color(1, 1, 1, _alfa) if cd <= 0.0 else Color(0.5, 0.55, 0.65, _alfa), sid)
 			if cd > 0.0:
 				var x: float = cd / float(s.cd)
 				var d := r.grow(-4)
@@ -285,8 +326,12 @@ func _skills(tela: Vector2, e: RpgJogador) -> void:
 		_txt(r.position + Vector2(6, 45), str(n), 13, Color(1, 1, 1, _alfa), 39, false)
 
 
-## Ícones simples, desenhados conforme o tipo da habilidade.
-func _icone_skill(c: Vector2, s: Dictionary, cor: Color) -> void:
+## O ícone em pixel art da habilidade. Sem arquivo (ou sem "sid"), usa um desenho simples conforme o tipo.
+func _icone_skill(c: Vector2, s: Dictionary, cor: Color, sid := "") -> void:
+	var tx := RpgVisual.icone_skill(sid) if sid != "" else null
+	if tx:
+		_em.draw_texture_rect(tx, Rect2((c - Vector2(24, 24)).round(), Vector2(48, 48)), false, cor)
+		return
 	var tom := Color("8fd8ff") if s.tier == 1 else (Color("ffd76a") if s.tier == 2 else Color("ff8a5a"))
 	tom = Color(tom.r * cor.r, tom.g * cor.g, tom.b * cor.b, cor.a)
 	match s.tipo:
@@ -342,6 +387,6 @@ func _mapa(tela: Vector2, e: RpgJogador) -> void:
 			ponto.call(i.position, Color("ff5a4a"), 5.0 if i.chefe() else 2.5)
 	for j: RpgJogador in campo.jogadores.values():
 		if j != e:
-			ponto.call(j.position, Color("7ff0ff"), 4.0, true)
+			ponto.call(j.position, Color("ff5a4a") if campo.eh_rival(j.id) else Color("7ff0ff"), 4.0, true)
 	_c.draw_circle(c, 4.0, Color.WHITE)
 	_c.draw_line(c, c + e.olhar * 9.0, Color.WHITE, 2.0)

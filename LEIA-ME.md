@@ -59,6 +59,8 @@ Sem arrastar, a mira vai sozinha no inimigo mais perto. Em **Opções** dá para
 | `clima.gd` | Vaga-lumes, folhas e almas no ar |
 | `hud.gd`, `painel.gd` | Informações na tela e menu |
 | `controles_toque.gd` | Botões de toque, joystick, mira automática e área segura da tela |
+| `duelos.gd` | Duelos de 1 contra 1 e em times: convite, quem caiu, placar e resumo |
+| `trocas.gd` | Troca segura entre dois jogadores |
 | `tela_inicial.gd`, `titulo_pixel.gd` | Tela inicial (cena `cenas/tela_inicial.tscn`) |
 | `jogo.gd` | Começa a partida: sozinho, host ou entrando no mundo de um amigo |
 | `vaga.gd` | O quadradinho de item que se arrasta |
@@ -70,14 +72,28 @@ Para deixar os monstros mais fáceis ou mais difíceis, mude os números do come
 
 `godot --headless --path . res://cenas/jogo.tscn -- --teste=combate --perfil=teste`
 
-Partes: combate, corrente, defesa, kaelen, mordekaiser, caminho, mundo, telas, teclas, novato, arrastes, calmos, inicial, dedos, dedos_ui. `host` e `amigo` precisam rodar ao mesmo tempo.
+Partes: combate, corrente, defesa, kaelen, mordekaiser, caminho, mundo, telas, teclas, novato, arrastes, calmos, inicial, dedos, dedos_ui, seis (atributos, som e ícones). `ouvir` grava as músicas geradas em .wav na pasta de dados. Estas precisam rodar ao mesmo tempo, cada uma com o seu `--perfil`: `host` e `amigo`; `trocar_a` e `trocar_b`; `time1`, `time2`, `time3` e `time4`.
+
+## Duelos, trocas e atributos
+
+- **Duelo:** Tab > Grupo. Com 3 ou 4 pessoas aparece **Duelo em times**: toque nos nomes para montar o Time A e o Time B. Todos precisam aceitar em 30 segundos. Em times, um parceiro pode levantar o outro uma vez. Perder não tira nada.
+- **Troca:** Tab > Grupo > **Trocar itens**, ou arraste um item até **Oferecer a** na mochila. Mudar a oferta desmarca as duas confirmações. Se alguém cair bem na hora de concluir, os itens dele ficam guardados e a troca se resolve quando ele voltar **para o mesmo mundo**.
+- **Redistribuir atributos:** no Treinador ou na aba Personagem. Grátis na primeira vez e antes do nível 10; depois custa 100 + nível x 25 de ouro (`custo_respec` em `regras.gd`).
+
+## Som e música
+
+Tudo é gerado em código por `scripts/nucleo/som.gd`. Para usar um arquivo seu, ponha com o mesmo nome em uma destas pastas (.ogg, .mp3 ou .wav); ele toma o lugar sozinho:
+
+- `assets/audio/musica`: acampamento, floresta, mata, ruinas, morte, guardiao, kaelen, mordekaiser
+- `assets/audio/ambiente`: vento, fogo, agua, eco, grilos
+- `assets/audio/efeitos`: golpe, acerto, passo, moeda e os outros da lista `SONS`
 
 ## Android
 
-O preset **Android** já está pronto em `export_presets.cfg`: nome BeyondWorld, paisagem, `arm64-v8a`, permissões `INTERNET` e `ACCESS_NETWORK_STATE`, e sem as pastas de trabalho (`jogo`, `FREE VERSION`, `GDD`, `testes` e outras).
+O preset **Android** já está pronto em `export_presets.cfg`: nome BeyondWorld, ícone próprio, paisagem, `arm64-v8a`, permissões `INTERNET` e `ACCESS_NETWORK_STATE`, e sem as pastas de trabalho (`jogo`, `FREE VERSION`, `GDD`, `testes` e outras).
 
 1. Abra **Projeto > Exportar > Android**. Se aparecer um aviso, clique no link dele: o Godot 4.8 baixa e instala o Java e o Android SDK. Instale também os modelos de exportação quando ele pedir.
-2. Em **Package > Unique Name**, troque `com.seudominio.beyondworld` por um nome seu. Depois de publicar, ele não pode mudar.
+2. Em **Version**, aumente o **Code** a cada APK novo. O **Unique Name** está como `com.rodrigo`: se mudar, o celular instala como outro jogo, sem o progresso.
 3. Clique em **Exportar projeto**, deixe **Exportar com depuração** marcado e salve o `BeyondWorld.apk`.
 4. Passe o `.apk` para o celular (cabo, Drive...), abra e permita instalar dessa origem.
 
@@ -96,6 +112,10 @@ O nome da pasta de dados continua `rpgLabirintos` de propósito (`custom_user_di
 `node jogo/ferramentas/mundo/criar.js` recorta e recolore os pacotes originais e grava em `assets/mundo` e `assets/chefe`. As cores de cada região ficam nesse arquivo (objetos) e em `assets/mundo/chao.gdshader` (chão e água).
 
 O Mordekaiser vem do pacote `Dreadnought_Mordekaiser_1.0`, feito por fã e inspirado em League of Legends: **só pode ser usado sem fins comerciais**. Se um dia o jogo for vendido ou tiver anúncios, esse chefe precisa sair.
+
+## Ícones
+
+`node jogo/ferramentas/interface/icone.js` gera o ícone do jogo (`icon.svg` e `assets/icones/app`). `node jogo/ferramentas/interface/habilidades.js` gera os 25 ícones de habilidade em `assets/interface/skills`; para trocar um, basta substituir o PNG de 24x24.
 
 ## Arte da interface
 

@@ -55,6 +55,9 @@ const TRILHAS := {
 		"melodia": [60, 0, 0, 60, 63, 0, 60, 0, 61, 0, 0, 61, 65, 0, 61, 0, 63, 0, 0, 67, 66, 0, 63, 0, 58, 0, 62, 0, 65, 0, 0, 0]},
 }
 const AMBIENTES := ["vento", "fogo", "agua", "eco", "grilos"]
+## O Godot lê uma amostra depois de loop_end ao repetir (godotengine/godot#124849). No Android isso fecha o jogo.
+## Por isso o som que repete leva no fim uma sobra igual ao começo.
+const SOBRA := 16
 const TROCA := 1.8 ## segundos para uma música virar outra
 const VOL_MUSICA := -9.0
 const VOL_AMBIENTE := -10.0
@@ -230,7 +233,7 @@ func _arquivo(pasta: String, nome: String, repete: bool) -> AudioStream:
 			var s: AudioStream = load(c)
 			if repete and s is AudioStreamWAV:
 				s.loop_mode = AudioStreamWAV.LOOP_FORWARD
-				s.loop_end = int(s.get_length() * s.mix_rate)
+				s.loop_end = maxi(1, int(s.get_length() * s.mix_rate) - 2) # veja SOBRA
 			elif repete:
 				s.set("loop", true)
 			return s
@@ -475,14 +478,16 @@ func _gerar(camadas: Array) -> AudioStreamWAV:
 
 func _wav(amostras: PackedFloat32Array, taxa: int, repete: bool) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
-	bytes.resize(amostras.size() * 2)
-	for i in amostras.size():
-		bytes.encode_s16(i * 2, int(clampf(amostras[i], -1.0, 1.0) * 32000))
+	var n := amostras.size()
+	var total := n + (SOBRA if repete else 0)
+	bytes.resize(total * 2)
+	for i in total:
+		bytes.encode_s16(i * 2, int(clampf(amostras[i % n], -1.0, 1.0) * 32000))
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = taxa
 	wav.data = bytes
 	if repete:
 		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		wav.loop_end = amostras.size()
+		wav.loop_end = n
 	return wav

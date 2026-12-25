@@ -1717,6 +1717,16 @@ func seis() -> void:
 	ok(Som._mus[Som._ativo].playing and Som._nomes[Som._ativo] == Som.musica_atual(), "a música gerada está tocando", Som._nomes)
 	await ate(func(): return Som._forca[1 - Som._ativo] == 0.0 and Som._forca[Som._ativo] == 1.0, 5.0)
 	ok(Som._forca[Som._ativo] == 1.0 and Som._nomes[1 - Som._ativo] == "", "a anterior sumiu aos poucos")
+	# no Android, repetir sem sobra no fim fecha o jogo (godotengine/godot#124849)
+	for nome in Som.TRILHAS.keys() + Som.AMBIENTES:
+		Som._preparar("musica" if Som.TRILHAS.has(nome) else "ambiente", nome)
+	await ate(func(): return Som._fazendo.is_empty(), 25.0)
+	var sem_sobra := []
+	for nome in Som._fundos:
+		var w := Som._fundos[nome] as AudioStreamWAV
+		if w and (w.data.size() / 2 <= w.loop_end or w.data.decode_s16(w.loop_end * 2) != w.data.decode_s16(0)):
+			sem_sobra.append(nome)
+	ok(Som._fundos.size() == 13 and sem_sobra.is_empty(), "todo som que repete tem sobra no fim", sem_sobra)
 	Som.notification(NOTIFICATION_APPLICATION_PAUSED)
 	ok(Som._mus[Som._ativo].stream_paused, "minimizar pausa a música")
 	Som.notification(NOTIFICATION_APPLICATION_RESUMED)
